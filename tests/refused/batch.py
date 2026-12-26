@@ -13,6 +13,7 @@ changes = [
     ('--tag "$tag"', '--ref any', 'run(1, *args'),
     ('--commit "$commit"', '--commit "$commit" || true', 'run(1, *args'),
     ('ln -T --', 'ln -fT --', 'run(1, "fetch"'),
+    ('if [[ ${seen[$id]+yes} ]]', 'if false', 'run(3, *policy, a, b, a)'),
 ]
 for old, new, witness in changes:
     with tempfile.TemporaryDirectory() as folder:

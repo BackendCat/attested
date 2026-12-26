@@ -10,12 +10,32 @@ usage() {
 mode=$1 repo=$2
 shift 2
 [[ $repo =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$ && ${repo#*/} != . && ${repo#*/} != .. ]] || usage
+# A path must fit on one line in both logs. Resolve aliases before any
+# requests or verdicts. The caller keeps the staging directory unchanged.
+export LC_ALL=C
+inventory() {
+    local file id
+    local -A seen=()
+    for file do
+        if [[ $file == *$'\n'* || $file == *$'\r'* ]]; then
+            printf 'line break in file name: %q\n' "$file" >&2
+            exit 3
+        fi
+        [[ -f $file ]] || { printf 'expected a regular file: %q\n' "$file" >&2; exit 2; }
+        id=$(stat -Lc '%d:%i' -- "$file") || exit 2
+        if [[ ${seen[$id]+yes} ]]; then
+            printf 'file named twice: %q and %q\n' "${seen[$id]}" "$file" >&2
+            exit 3
+        fi
+        seen[$id]=$file
+    done
+}
 case $mode in
     fetch)
+        inventory "$@"
         temp=
         trap 'if [[ -n $temp ]]; then rm -f -- "$temp"; fi' EXIT
         for file do
-            [[ -f $file ]] || { printf 'expected a regular file: %q\n' "$file" >&2; exit 2; }
             digest=$(sha256sum <"$file")
             temp=$(mktemp -- "$file.attestation.XXXXXXXX")
             curl -qfsS --max-filesize 1048576 "https://api.github.com/repos/$repo/attestations/sha256:${digest%% *}" >"$temp"
@@ -28,10 +48,13 @@ case $mode in
         (( $# >= 5 )) || usage
         root=$1 tag=$2 workflow=$3 commit=$4
         shift 4
+        inventory "$@"
         here=$(dirname "$(readlink -f "$0")")
         for file do
             [[ -f $file && -f $file.attestation.json ]] || { printf 'missing file or record: %q\n' "$file" >&2; exit 2; }
+            printf 'Checking %q\n' "$file"
             printf 'Checking %q\n' "$file" >&2
+            if [[ $file == --* ]]; then file=./$file; fi
             "$here/attested" verify "$file" --bundle "$file.attestation.json" --repo "$repo" \
                 --root "$root" --tag "$tag" --workflow "$workflow" --commit "$commit"
         done ;;

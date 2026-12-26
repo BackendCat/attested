@@ -29,6 +29,9 @@ cat "${4##*:}"
         r = subprocess.run([helper, *args], cwd=d, env={"PATH": f"{d}:/usr/bin:/bin", "HOME": folder},
                            capture_output=True, timeout=20)
         assert r.returncode == code, (args, r.returncode, r.stderr)
+        if args[0] == "verify" and code in (0, 1):
+            assert [x for x in r.stdout.splitlines() if x.startswith(b"Checking ")] == [
+                x for x in r.stderr.splitlines() if x.startswith(b"Checking ")]
         return r.stdout
     policy = ["verify", "made/tool", "root", "v1", "release.yml", "11"*20]
     run(3, *policy)
@@ -41,7 +44,27 @@ cat "${4##*:}"
     run(1, "fetch", "made/tool", a)
     assert (d/(a+".attestation.json")).read_bytes() == old
     (d/a).write_bytes(made.FILE)
-    assert run(0, *policy, a, b).count(b"GitHub Actions signed") == 2
+    assert not run(3, *policy, a, b, a)
+    assert not run(3, *policy, a, "./" + a)
+    assert not run(3, "fetch", "made/tool", a, a)
+    os.link(d/a, d/"alias")
+    assert not run(3, *policy, a, "alias")
+    for path in ["one\nsecond", "one\rsecond", "--wheel"]:
+        shutil.copy(d/a, d/path)
+        shutil.copy(d/(a+".attestation.json"), d/(path+".attestation.json"))
+        if path == "--wheel":
+            assert run(0, *policy, path).startswith(b"Checking --wheel\n")
+        else:
+            assert not run(3, *policy, path)
+            assert not run(3, "fetch", "made/tool", path)
+    assert not run(2, *policy, a, "absent", b)
+    labels = [b"Checking one\\ wheel\n", b"Checking two.whl\n"]
+    first, second = run(0, *policy, a), run(0, *policy, b)
+    for label, answer, name in zip(labels, (first, second), (a, b)):
+        assert answer.startswith(label + b"GitHub Actions signed")
+        assert made.sha((d/name).read_bytes()).hex().encode() in answer
+    assert run(0, *policy, a, b) == first + second
+    assert run(0, *policy, b, a) == second + first
     for i, wrong in [(1, "fork/tool"), (3, "v2"), (4, "nightly.yml"), (5, "22"*20)]:
         args = policy.copy()
         args[i] = wrong
@@ -49,5 +72,7 @@ cat "${4##*:}"
     (d/b).write_bytes(b"changed")
     run(1, *policy, a, b)
     run(1, *policy, b, a)
+    assert run(1, *policy, a, b, "--wheel").startswith(first + labels[1])
+    assert b"Checking --wheel" not in run(1, *policy, a, b, "--wheel")
     assert (d/"calls").read_text().splitlines() == ["called"]*4
-    print("12 batch checks passed, 4 mock API calls, none during verification")
+    print("batch checks passed, 4 mock API calls, none during verification")

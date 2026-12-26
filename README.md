@@ -116,8 +116,11 @@ and full commit from your release policy. Use an explicit list if a missing file
 ```
 
 Check the exit status of the **whole call** before installing anything. The Bash helper
-stops at the first failure. Earlier files may have passed. It checks only the paths you
-supply. It does not compare names with signed names. Fetch needs curl and GNU coreutils,
+checks for missing files, repeated files (including links to the same file)
+and line breaks in paths before it starts. Each verification begins with
+a shell-quoted `Checking` line on both outputs. It stops at the first failure.
+Earlier files may have passed. It checks only the paths you
+supply. It does not compare names with signed names. Both calls need GNU coreutils. Fetch needs curl,
 requires room for a hard link and never replaces an existing record. Use a new directory
 for a retry. Verification makes no network calls. Tests cover the helper. The existing
 proofs cover the individual `attested verify` verdicts.
