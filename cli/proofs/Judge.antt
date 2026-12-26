@@ -204,7 +204,7 @@ judge-write-requires-clause-allowed ghosts known =
   let to = same_after last a_start known.stdout_session-output.ensures.io.0.0 in
   let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
   let holds : Evidence known.deref.result.now =
-    (known.deref-3.result.now, known.in-Ok-verify.field-0, known.verify.ensures.value _ known.in-Ok-verify.is) in
+    (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0) in
   let verified = was_verified ghosts.paths errno (progress known.this-call.ends known.io.old)
       (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-artifact.ensures.io.0)
       known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is known.requires.io
@@ -224,7 +224,7 @@ judge-returns ghosts known =
   let to = same_after (next (progress known.this-call.ends known.open-root.io)) a_start known.stdout_session-output.ensures.io.0.0 in
   let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
   let holds : Evidence known.deref.result.now =
-    (known.deref-3.result.now, known.in-Ok-verify.field-0, known.verify.ensures.value _ known.in-Ok-verify.is) in
+    (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0) in
   let verified = was_verified ghosts.paths errno (progress known.this-call.ends known.io.old)
       (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-artifact.ensures.io.0)
       known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is known.requires.io

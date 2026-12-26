@@ -2,9 +2,11 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Rattle.review.crate.needs use request-returns-goal
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
 from Rattle.review.crate.needs use review-returns-in-Some-goal
 from std.Path use subst
-from Rattle.review.specs use Valid
+from Rattle.review.specs use Valid, Requested
 from Rattle.review.types use Verified
 pub ruleset default_tactic = (auto, with_elements, with_lists)
 
@@ -17,5 +19,16 @@ review-returns-in-Some known v ok =
       retired = known.retired-retired.result; ca = known.loop-a.a; ct = known.loop-c.c; log = known.args.records.now.log;
       trust = known.in-Some-select.field-0; ask = known.in_ok-ask.field-0;
       evidence = known.in-Some-check.field-0 } in
-  subst (Valid known.args.digest.now known.args.root.now) {x = checked} {y = v}
-    (grind only ok) (chosen, valid)
+  let requested = known.request-ask.ensures.value _ known.in_ok-ask.is in
+  subst (λ (item : Verified). Valid known.args.digest.now known.args.root.now item × Requested known.args.policy.now item.ask) {x = checked} {y = v}
+    (grind only ok) ((chosen, valid), requested)
+
+
+pub request-returns {𝓁} : request-returns-goal {𝓁}
+request-returns known a ok =
+  let workflow = known.require.ensures.value known.in_ok-require.is in
+  let branch = known.require-2.ensures.value known.in_ok-require-2.is in
+  let commit = known.require-3.ensures.value known.in_ok-require-3.is in
+  let number = known.require-4.ensures.value known.in_ok-require-4.is in
+  (grind (equal_clones), grind (workflow, with_lists), grind branch, grind commit, grind number,
+   (known.in_ok-branch.field-0, known.in_ok-commit.field-0, grind_qf, grind_qf), grind only (ok, known.copy_bytes.ensures.value))
