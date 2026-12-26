@@ -1,9 +1,0 @@
--- Adapted from gersh/hognose. Only the SHA-512 family is included.
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-
-from Rattle.core.specs.Lemmas.Auto use with_powers
-
-pub mod Lists
-pub mod Sha512
-pub ruleset default_tactic = (with_powers)

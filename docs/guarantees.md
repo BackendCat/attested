@@ -13,7 +13,7 @@ is held by tests.
 | Promise | Held by | Where |
 |---|---|---|
 | Status 0 means that the program was asked for `--help` or `--version` alone, or that the whole verdict was written to standard output | proof | `main` (`IsQuestion`, `IsSaid` in `cli/specs`) |
-| The verdict is about the bytes that were read from FILE, from its beginning to its end | proof | `IsVerified`, `IsWholeFile` in `cli/specs`; `Holds` in `hashing/specs` |
+| The verdict is about the bytes that were read from FILE, from its beginning to its end | proof | `IsVerified`, `IsWholeFile` in `cli/specs`; `Holds` from passhash `hashing/sha256/specs` |
 | The keys are those of one line of the root file that was named, or of `/etc/attested/trusted_root.jsonl` if none was | proof | `Valid`, `IsLine` in `review/specs`; `paths_in` in `cli/specs` |
 | Each value behind an option is the one that is compared, `--tag T` means `refs/tags/T`, and a workflow without a folder is one in `.github/workflows/` | proof | `policy_in`, `scan` in `cli/specs`; `Requested` in `review/specs` |
 | Without `--tag` or `--ref` there is no yes | proof | `or_nothing` in `cli/specs` |

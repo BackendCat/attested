@@ -35,7 +35,7 @@ pub fn signed(kind: usize, key: &[u8], alg: usize, message: &[u8], sig: &[u8]) -
 {
     match alg {
         4 => digest(kind, key, &sha256::sha256(message), sig),
-        5 => digest(kind, key, &crypto::sha512::sha384(message), sig),
+        5 => digest(kind, key, &sha2_512::sha384(message), sig),
         _ => false,
     }
 }

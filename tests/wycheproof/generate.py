@@ -23,7 +23,7 @@ def generate(size, count, checksum):
     if hashlib.sha256(raw).hexdigest() != checksum:
         raise ValueError(path)
     seen = set()
-    digest = "sha256::sha256" if size == 256 else "crypto::sha512::sha384"
+    digest = "sha256::sha256" if size == 256 else "sha2_512::sha384"
     for group in json.loads(raw)["testGroups"]:
         key = literal(group["publicKey"]["uncompressed"])
         for test in group["tests"]:
