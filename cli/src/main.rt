@@ -91,9 +91,10 @@ fn flags(args: &mut Args) -> Option<(OsString, OsString, Policy)>
                 }
             }
             repository_id = Some(value.to_vec());
-        } else if flag == b"--workflow" && workflow.is_none() && value.starts_with(b".github/workflows/") {
+        } else if flag == b"--workflow" && workflow.is_none() && value.starts_with(b".github/workflows/")
+                && value.len() > b".github/workflows/".len() && !value.contains(&b'@') {
             workflow = Some(value.to_vec());
-        } else if flag == b"--ref" && branch.is_none() && value.starts_with(b"refs/") {
+        } else if flag == b"--ref" && branch.is_none() && value.starts_with(b"refs/") && value.len() > 5 {
             branch = Some(value.to_vec());
         } else if flag == b"--commit" && commit.is_none() && review::sha(value) {
             commit = Some(value.to_vec());
@@ -167,22 +168,35 @@ fn judge(artifact: OsString, bundle: OsString, root: OsString, policy: &Policy) 
     let Ok(mut artifact) = File::open(artifact) else {
         return Err(Failure::Io(String::from("cannot open artifact")));
     };
-    let Some(artifact_bytes) = read_to_end(&mut artifact, ARTIFACT) else {
-        return Err(Failure::Io(String::from("cannot read artifact or larger than 134217728 bytes")));
+    let mut oversized = false;
+    let Some(artifact_bytes) = read_to_end(&mut artifact, ARTIFACT, &mut oversized) else {
+        return Err(Failure::Io(String::from(if oversized {
+            "artifact exceeds 134217728 bytes"
+        } else {
+            "cannot read artifact to the end"
+        })));
     };
 
     let Ok(mut bundle) = File::open(bundle) else {
         return Err(Failure::Io(String::from("cannot open --bundle")));
     };
-    let Some(bundle_bytes) = read_to_end(&mut bundle, JSON) else {
-        return Err(Failure::Io(String::from("cannot read bundle or larger than 1048576 bytes")));
+    let Some(bundle_bytes) = read_to_end(&mut bundle, JSON, &mut oversized) else {
+        return Err(Failure::Io(String::from(if oversized {
+            "bundle exceeds 1048576 bytes"
+        } else {
+            "cannot read bundle to the end"
+        })));
     };
 
     let Ok(mut root) = File::open(root) else {
         return Err(Failure::Io(String::from("cannot open trusted root, use --root or install /etc/attested/trusted_root.json")));
     };
-    let Some(root_bytes) = read_to_end(&mut root, JSON) else {
-        return Err(Failure::Io(String::from("cannot read root or larger than 1048576 bytes")));
+    let Some(root_bytes) = read_to_end(&mut root, JSON, &mut oversized) else {
+        return Err(Failure::Io(String::from(if oversized {
+            "root exceeds 1048576 bytes"
+        } else {
+            "cannot read root to the end"
+        })));
     };
 
     let mut output = io::stdout_session();
@@ -198,7 +212,7 @@ fn judge(artifact: OsString, bundle: OsString, root: OsString, policy: &Policy) 
     }
 }
 
-fn read_to_end(file: &mut File, limit: usize) -> Option<Vec<u8>>
+fn read_to_end(file: &mut File, limit: usize, oversized: &mut bool) -> Option<Vec<u8>>
     ghost paths: { specs.Paths }
     ghost path: { List ℕ }
     requires claim { specs.IsClaim paths File-ghosts.allows }
@@ -215,6 +229,7 @@ fn read_to_end(file: &mut File, limit: usize) -> Option<Vec<u8>>
             return Some(bytes);
         }
         if bytes.len().saturating_add(count) > limit {
+            *oversized = true;
             return None;
         }
         bytes.extend_from_slice(block.split_at(count).0);

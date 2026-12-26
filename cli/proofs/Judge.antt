@@ -215,7 +215,7 @@ judge-write-requires-clause-allowed ghosts known =
   let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
   let read_root = root_read ghosts.paths.root (progress known.this-call.ends known.open-bundle.io)
       (named_so (progress known.this-call.ends known.open-bundle.io) known.requires.plain.are_named.2 known.open-root.ensures.io.0)
-      known.in-Ok-open-2.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end-2.field-0
+      known.in-Ok-open-2.field-0 known.borrow-read_to_end-5.new.session known.in-Some-read_to_end-2.field-0
       known.in-Ok-open-2.is third (known.read_to_end-root_bytes.ensures.value _ known.in-Some-read_to_end-2.is) in
   let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-3.result.now =
       grind only (with_lists, known.deref-3.ensures.value) in
@@ -242,7 +242,7 @@ judge-returns ghosts known =
   let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
   let read_root = root_read ghosts.paths.root (progress known.this-call.ends known.open-bundle.io)
       (named_so (progress known.this-call.ends known.open-bundle.io) known.requires.plain.are_named.2 known.open-root.ensures.io.0)
-      known.in-Ok-open-2.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end-2.field-0
+      known.in-Ok-open-2.field-0 known.borrow-read_to_end-5.new.session known.in-Some-read_to_end-2.field-0
       known.in-Ok-open-2.is third (known.read_to_end-root_bytes.ensures.value _ known.in-Some-read_to_end-2.is) in
   let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-3.result.now =
       grind only (with_lists, known.deref-3.ensures.value) in

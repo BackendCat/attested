@@ -142,13 +142,15 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
     if let Some(material) = j.get("verificationMaterial") {
         if let Some(value) = material.get("timestampVerificationData") {
             if !matches!(value, Json::Object(entries) if entries.is_empty()) {
-                return Err(String::from("expected a public Rekor v1 entry without additional timestamps, found unsupported timestamp evidence"));
+                return Err(String::from("expected a public Rekor v1 entry without additional timestamps, found unsupported timestamp evidence (request SLSA provenance v1 from the publisher)"));
             }
         }
     }
     let retired = wire::retired(j);
     let origin = pinned(retired);
     let mut reason = String::from("expected usable keys in the public root, found no valid combination");
+    let mut checked_chain = false;
+    let mut checked_log = false;
     for a in 0..records.authorities {
         for c in 0..records.logs {
             let Some(trust) = trusted::select(root, origin, a, c, records.log) else {
@@ -160,18 +162,28 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
             };
             let time = bundle.inclusion.time;
             if time < trust.authority.start || time > trust.authority.end {
-                reason = format!("expected an authority valid at log time {time}, found an inactive chain");
+                if !checked_chain {
+                    reason = format!("expected an authority valid at log time {time}, found an inactive chain");
+                }
                 continue;
             }
 
+            checked_chain = true;
             let ask = request(&bundle, policy)?;
             let mut failed = Refusal::Chain;
             if let Some(evidence) = attested::check(digest, bundle, &trust, &ask, &mut failed) {
                 return Ok(Verified { digest: *digest, retired, ca: a, ct: c, log: records.log, trust, ask, evidence });
             }
             match failed {
-                Refusal::Chain => reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain"),
-                Refusal::CertificateLog => reason = String::from("expected a logged signing certificate, found no valid log signature under these keys"),
+                Refusal::Chain => {
+                    if !checked_log {
+                        reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain");
+                    }
+                }
+                Refusal::CertificateLog => {
+                    checked_log = true;
+                    reason = String::from("expected a logged signing certificate, found no valid log signature under these keys");
+                }
                 other => return Err(explain(other, digest)),
             }
         }

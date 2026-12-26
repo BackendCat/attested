@@ -2,7 +2,9 @@
 its two-line GitHub download and the public root. Never run turnabout.
 """
 import base64
+import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -29,9 +31,9 @@ with tempfile.TemporaryDirectory() as directory:
     file.write_bytes(data)
     bundle.write_bytes(first)
 
-    def check(status, *extra, path=file, repository=repo, reason="", sink=subprocess.PIPE):
+    def check(status, *extra, path=file, repository=repo, proof=bundle, keys=root, reason="", sink=subprocess.PIPE):
         global count
-        cmd = [binary, "verify", path, "--bundle", bundle, "--repo", repository, "--root", root, *extra]
+        cmd = [binary, "verify", path, "--bundle", proof, "--repo", repository, "--root", keys, *extra]
         p = subprocess.run(cmd, stdout=sink, stderr=subprocess.PIPE, timeout=40)
         assert p.returncode == status, (status, p.returncode, p.stderr[:400], str(cmd)[:300])
         assert reason.encode() in p.stderr, (reason, p.stderr[:400])
@@ -43,7 +45,7 @@ with tempfile.TemporaryDirectory() as directory:
         return p.stdout
 
     verdict = check(0, "--ref", tag, "--commit", commit, "--repo-id", "1510269663", "--workflow", workflow)
-    for text in [repo, workflow, commit, tag, "Trigger: push", "Runner: github-hosted",
+    for text in [hashlib.sha256(data).hexdigest(), repo, workflow, commit, tag, "Trigger: push", "Runner: github-hosted",
                  "Subject name: turnabout", "Starting workflow: https://github.com/" + repo,
                  "Log time (Unix seconds UTC): 1798247807", "does not establish"]:
         assert text.encode() in verdict
@@ -59,15 +61,25 @@ with tempfile.TemporaryDirectory() as directory:
     check(1, repository="a/" + "b" * 1022)
     check(3, repository="a/" + "b" * 1023)
     for bad in [("--commit", "a" * 39), ("--commit", "a" * 41), ("--repo", repo),
+                ("--ref", "refs/"), ("--workflow", ".github/workflows/"),
                 ("--ref", "main"), ("--workflow", "release.yml"), ("--repo-id", "1x"),
                 ("--ref", "refs/heads/\n"), ("--oops", "a"), ("--ref",)]:
         check(3, *bad, reason="usage")
     check(2, path="x" * 4095)
     check(3, path="x" * 4096)
+    for name in ["proof", "keys"]:
+        check(2, **{name: "x" * 4095})
+        check(3, **{name: "x" * 4096})
     check(2, path=tmp / "missing", reason="artifact")
     check(2, path=tmp, reason="artifact")
     with open("/dev/full", "wb") as full:
         check(2, sink=full, reason="write")
+    read, write = os.pipe()
+    os.close(read)
+    try:
+        check(2, sink=write, reason="write")
+    finally:
+        os.close(write)
     root.unlink()
     check(2, reason="root")
     for target, content in [(root, original), (bundle, first)]:
@@ -99,6 +111,12 @@ with tempfile.TemporaryDirectory() as directory:
                 b'{"bad":1,"bad":2}', b"\xff", b'{"' + b"x" * 60000 + b'":1}']:
         bundle.write_bytes(bad)
         check(1, reason="expected")
+    for n in (64, 65):
+        obj = json.loads(first)
+        proof = obj["verificationMaterial"]["tlogEntries"][0]["inclusionProof"]
+        proof["hashes"] = [base64.b64encode(bytes(32)).decode()] * n
+        bundle.write_text(json.dumps(obj))
+        check(1, reason="path or checkpoint" if n == 64 else "64")
     for n in (256, 257):
         wide = json.dumps(dict.fromkeys(map(str, range(n)))).encode()
         bundle.write_bytes(wide)
