@@ -3,7 +3,7 @@
 All three are under Apache-2.0. The licence lies in each folder, and only coilson has a NOTICE. Every file that isn't in a table is as it was there. Every changed file says so
 in its first lines.
 
-The proofs came with the code, and `bazel build` checks them again here. What they show for this program: the arithmetic of ECDSA, SHA-384, the reader of
+The proofs came with the code, and `bazel build` checks them again here. What they show for this program: the arithmetic of ECDSA, the reader of
 certificates and the reader of JSON do what their `specs/` folders say. Whether these folders say what the standards say was read by people.
 
 ## exograph
@@ -40,7 +40,7 @@ certificates and the reader of JSON do what their `specs/` folders say. Whether 
 
 ## Not in these folders
 
-- [hashing](../hashing/src/lib.rt) re-exports SHA-256 from [passhash](https://github.com/BackendCat/passhash) 0.3.0, a port of `sha2` 0.11.3 of
+- [hashing](../hashing/src/lib.rt) re-exports SHA-256 and certificate signatures use SHA-384 from [passhash](https://github.com/BackendCat/passhash) 0.3.0, a port of `sha2` 0.11.3 of
   [RustCrypto](https://github.com/RustCrypto/hashes), MIT or Apache-2.0. Its [notice](../hashing/licenses/sha2-MIT) is beside it.
 - The file calls and their proofs in `cli` follow [unsatcert](https://github.com/BackendCat/unsatcert), MIT, by the same author.
 - passhash, ratchet and treelog are fetched by the build, and have their own notices. `tools/licenses.sh` collects all of them for a release.
