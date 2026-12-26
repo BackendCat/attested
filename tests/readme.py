@@ -27,8 +27,14 @@ assert len(named) >= 6 and all(o in options for o in named), named
 example = readme.split("## Example", 1)[1].split("\n## ", 1)[0]
 ask, shown = re.findall(r"```(?:sh)?\n(.*?)```", example, re.S)
 install = readme.split("## Install", 1)[1].split("\n## ", 1)[0]
-_, started, by_curl, by_gh, _ = re.findall(r"```(?:sh|text)?\n(.*?)```", install, re.S)
+_, started, offline, by_curl, by_gh, _ = re.findall(r"```(?:sh|text)?\n(.*?)```", install, re.S)
 assert started == says and " ".join(ask.split()) in " ".join(by_curl.split()), "Install makes another call than the example shows"
+with tempfile.TemporaryDirectory() as folder:
+    (Path(folder) / "attested").symlink_to(program)
+    (Path(folder) / "examples").symlink_to(top / "examples")
+    done = subprocess.run(["bash", "-euc", offline], cwd=folder, check=True, capture_output=True, text=True)
+    assert done.stdout == shown and not done.stderr, done
+
 with tempfile.TemporaryDirectory() as folder:
     (Path(folder) / "attested").symlink_to(program)
     around = os.environ | {"PATH": folder + ":" + os.environ["PATH"]}

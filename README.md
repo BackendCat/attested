@@ -46,21 +46,28 @@ Fetch the program, and look whether it starts:
 
 <!-- script -->
 ```sh
-curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.1.0/attested-0.1.0-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c attested-0.1.0-linux-x86_64.tar.gz.sha256 &&
-  tar -xf attested-0.1.0-linux-x86_64.tar.gz &&
-  cd attested-0.1.0-linux-x86_64 &&
+curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.1.1/attested-0.1.1-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c attested-0.1.1-linux-x86_64.tar.gz.sha256 &&
+  tar -xf attested-0.1.1-linux-x86_64.tar.gz &&
+  cd attested-0.1.1-linux-x86_64 &&
   ./attested --version
 ```
 
 <!-- output -->
 ```text
-attested 0.1.0
+attested 0.1.1
+```
+
+The archive includes [the download, its record and a root for this offline check](examples/README.md).
+
+<!-- script -->
+```sh
+(cd examples && ../attested verify vintage-0.1.0-linux-x86_64.tar.gz --bundle record.jsonl \
+  --repo BackendCat/vintage --tag v0.1.0 --workflow release.yml --root trusted_root.jsonl)
 ```
 
 Then fetch the archive from above, its record and Sigstore's public keys. No login is needed, and the last call says yes in the same words:
 
-<!-- script -->
 ```sh
 curl -fLO https://github.com/BackendCat/vintage/releases/download/v0.1.0/vintage-0.1.0-linux-x86_64.tar.gz &&
   hash=$(sha256sum vintage-0.1.0-linux-x86_64.tar.gz | cut -d ' ' -f 1) &&
@@ -83,7 +90,7 @@ Then say `--bundle sha256:*.jsonl --root trusted_root.jsonl`. After that you can
 A program can't vouch for itself, so check your first copy with gh, in the folder where you began, and later ones with the copy that you have:
 
 ```sh
-gh attestation verify attested-0.1.0-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.1.0
+gh attestation verify attested-0.1.1-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.1.1
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
