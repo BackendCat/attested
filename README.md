@@ -162,7 +162,7 @@ jobs:
       - run: |
           url=https://github.com/jqlang/jq/releases
           curl -fsSLO --retry 2 "$url/download/jq-1.8.2/{jq-linux-amd64,jq-attestation.json}"
-      - uses: BackendCat/attested@fb6da499ae05f2bcfc1a6f7e9c0a678d990a0291
+      - uses: BackendCat/attested@1ff76ecaeee3070368c3e3efa10d555bb93c918a
         with:
           file: jq-linux-amd64
           bundle: jq-attestation.json
@@ -171,10 +171,12 @@ jobs:
           workflow: ci.yml
 ```
 
-This pinned Action checks one file with 0.1.0. For offline batches use the 0.2.1 CLI.
+The Action runs attested 0.2.1. Like 0.1.0, it streams one download and reads up to 1 MiB each for the record and the root file.
+Both versions can accept a file built for another processor by the same workflow at the same tag. Check the platform separately.
+For offline batches use the separate `attested-batch` command.
+
 The Action gets fresh [Sigstore keys](docs/root.md) with `gh attestation trusted-root` and puts the verdict in the job summary.
 If you omit `bundle`, it asks GitHub for a public record by file digest. Shared runners can hit the anonymous request limit.
-This checks the bytes and the three conditions above. Check the platform separately.
 
 ## Which mistake each option catches
 
