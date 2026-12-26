@@ -3,6 +3,11 @@
 How do you verify a public GitHub release download without logging in?
 `attested` checks offline whether the GitHub Actions workflow you name signed a build attestation for that file.
 
+Use the Rattle library with `bazel_dep(name = "attested")` and the
+[overrides and caller](docs/first-use.md). Keep the old download if `review::verify` returns an error.
+In that project, `bazel build //:check && "$PWD/bazel-bin/check"` prints `keep cached tool`.
+Check [what can change](docs/guarantees.md#using-another-release) before updating.
+
 In a proved [Rattle](https://github.com/anthropics/rattle) build, a yes applies to the bytes read and every condition marked `asked`.
 The proof also rules out a successful check with an unknown flag, a repeated flag or both `--tag` and `--ref`.
 It says nothing about whether the file is safe.

@@ -1,5 +1,7 @@
 # From Rattle
 
+The [download gate](first-use.md) includes the root overrides, policy and a refusal.
+
 [examples/gate](../examples/gate/src/main.rt) shows the whole of it: `hashing::hash` for the file, `review::verify` for the question, and `review::verdict` for the text.
 None of them opens a file, and none asks the caller for a proof. For a file that doesn't fit into memory, `hashing` has `start`, `add` and `finish`.
 
@@ -9,7 +11,7 @@ Bazel reads the overrides of your module only, so it has to name what `attested`
 
 ```python
 bazel_dep(name = "attested")
-git_override(module_name = "attested", remote = "https://github.com/BackendCat/attested.git", tag = "v0.2.0")
+git_override(module_name = "attested", remote = "https://github.com/BackendCat/attested.git", tag = "v0.2.1")
 
 bazel_dep(name = "passhash")
 git_override(module_name = "passhash", remote = "https://github.com/BackendCat/passhash.git", tag = "v0.3.0")

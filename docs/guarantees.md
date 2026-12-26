@@ -1,6 +1,8 @@
 # What attested promises
 
-The rows are about version 0.2.0. *Proof*: Rattle's prover checked the contract that is named, for every input. *Tests* are in `tests/`. The
+The rows are about version 0.2.1. Proofs apply to the proved build. See [other builds](portable.md).
+
+*Proof*: Rattle's prover checked the contract that is named, for every input. *Tests* are in `tests/`. The
 contracts are clauses in `src/` folders and definitions in `specs/` folders, written in AnTT.
 
 Most contracts say "if it is a yes, then ...". A program that refuses everything keeps them all. So that a good file is taken has a row of its own, and
@@ -113,3 +115,10 @@ All of these are in one theorem, `IsAttested` in `parts/attested/specs`, about t
 In a source checkout on Linux x86-64 with Bazelisk as bazel, Git, curl, zstd, GNU tar, gzip and a C toolchain, `tools/rebuild.sh vX.Y.Z` fetches the tag, checks the pinned Rattle compiler package, builds the program and compares the whole archive byte for byte with the download.
 
 Allow about half an hour and 9 GB free in `TMPDIR` for a rebuild. This estimate comes from one DKIM rebuild.
+
+## Using another release
+
+The [caller](first-use.md) pins v0.2.1. Within 0.x, public types, error cases
+and proof imports may change between minor releases. Rebuild the caller
+and its proofs before upgrading. Check any file compatibility promises
+separately.
