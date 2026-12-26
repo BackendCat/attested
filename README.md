@@ -1,18 +1,19 @@
 # attested
 
-Was this download built by the project's own release workflow? `attested` answers offline, from the record that GitHub
-Actions signed. That a yes is about your file and your question is proved.
+How do you verify a public GitHub release download without logging in?
+`attested` checks offline whether the GitHub Actions workflow you name signed a build attestation for that file.
+
+In a proved [Rattle](https://github.com/anthropics/rattle) build, a yes applies to the bytes read and every condition marked `asked`.
+It says nothing about whether the file is safe.
 
 [![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-One static program for x86-64 Linux, about 470 KB. The records come with [gh](https://cli.github.com), or with curl and no login. Checking
-needs neither, and no network.
+[One download](#install) for x86-64 Linux, about 470 KB. [Fetch the record](#install) and [check which keys you trust](#whom-you-trust), or try the included files.
 
 ## Example
 
-Whoever can swap a file on a release page can swap the checksum beside it. The record that GitHub Actions signed while it built the file
-can't be swapped that way. Here somebody got an archive of [vintage](https://github.com/BackendCat/vintage), and asks before unpacking it:
+The tag `v0.1.0` was checked. The commit was printed but **not asked** for.
 
 ```sh
 attested verify vintage-0.1.0-linux-x86_64.tar.gz --bundle record.json \
@@ -128,7 +129,7 @@ from today's date. [docs/root.md](docs/root.md) has the details, and a call for 
 
 ## Guarantees
 
-- Status 0 means that the whole verdict was written, for the bytes read from the files you named, and that each `asked` line fits.
+- For `verify`, status 0 means that the whole verdict was written, for the bytes read from the files you named, and that each `asked` line fits.
 - The certificate, both logs, the signature and the statement are checked together, for one certificate and one digest.
 - The rules are written in [AnTT](review/specs/Lib.antt), and Rattle's prover checks the program against them.
 
@@ -149,6 +150,8 @@ Not proved: that a good file is always taken, and that the reasons for a refusal
 - [cosign](https://github.com/sigstore/cosign) checks signatures of any signer, on files and images.
 - [sigstore-python](https://github.com/sigstore/sigstore-python) and [sigstore-go](https://github.com/sigstore/sigstore-go) are libraries for
   all of Sigstore.
+
+Did it find something, or miss something? [Tell us](https://github.com/BackendCat/attested/issues)
 
 ## License
 
