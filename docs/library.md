@@ -25,6 +25,14 @@ git_override(module_name = "treelog", remote = "https://github.com/BackendCat/tr
 
 Rattle itself is as in [MODULE.bazel](../MODULE.bazel). Then `deps = ["@attested//hashing", "@attested//review", ..]`.
 
+## Use attested with matrix-client
+
+As of 0.2.2 the two JSON readers have different crate names. Calls to
+`hashing` and `review` stay the same. If you use attested's reader directly,
+keep the Bazel label `@attested//third_party/coilson`. Change
+`coilson::read` to `attested_coilson::read` and the prefix of proof
+imports from `Rattle.coilson` to `Rattle.attested_coilson`.
+
 ## The packages
 
 | Package | What it does |

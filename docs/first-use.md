@@ -1,6 +1,6 @@
 # Keep a cached tool on a policy mismatch
 
-This caller uses the public attested tag `v0.2.2`. The same signed archive passes for its own tag and fails for the next one. An empty record also fails. In use, supply a root you trust independently of the download. Choose which claims to require explicitly. Here commit is unchecked. Treat the error string as a diagnostic.
+This caller uses the public attested tag `v0.2.2`. The same signed archive passes for its own tag and fails for the next one. An empty bundle file also fails. In use, supply a root you trust independently of the download. Choose which claims to require explicitly. Here commit is unchecked. Treat the error string as a diagnostic.
 
 On success, the contract of `review::verify` ties the evidence to the digest, root and requested policy.
 Tests cover whether the evidence came from the supplied bundle. The caller must hash the bytes it installs.
@@ -73,7 +73,7 @@ fn main() -> u8 {
     let Ok(root) = std::fs::read("trusted_root.jsonl") else { return 4; };
     if !admit(&record, &root, &data, b"refs/tags/v0.1.0") { return 6; }
     if admit(&record, &root, &data, b"refs/tags/v0.1.1") { return 5; }
-    if admit(b"{}", b"{}", b"tool", b"refs/tags/v0.1.0") { return 1; }
+    if admit(b"", &root, &data, b"refs/tags/v0.1.0") { return 1; }
     println!("keep cached tool");
     0
 }

@@ -2,9 +2,14 @@
 
 ## 0.2.2 - 2026-12-26
 
-- The crate at `@attested//third_party/coilson` can now be used alongside the Matrix JSON reader.
-  Change direct source imports from `coilson::` to `attested_coilson::`.
-  The Bazel label stays the same.
+- Link attested and matrix-client in one Rattle program. For direct imports of
+  attested's bundled JSON reader, change `coilson::` to `attested_coilson::`
+  and `Rattle.coilson` to `Rattle.attested_coilson` in proofs.
+  The Bazel label stays `@attested//third_party/coilson`.
+- Both `attested-batch` commands now catch repeated files named `-`,
+  including a second name for the same file.
+- The root file warning now covers dates before 1970 and waits for 90 full
+  days between the last write and the signed log time. It leaves the verdict unchanged.
 
 ## 0.2.1 - 2026-12-26
 
