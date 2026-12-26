@@ -1,0 +1,50 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.exo_ecdsa_rt.specs use Which, Point, key_of, der_signature, verifies, be, which, Rep, jplain
+from Rattle.signature.specs use pair, checked
+from Rattle.signature.crate.needs use check-returns-else-from_sec1-goal, check-returns-goal
+from std.Bool use Bool, false
+from std.List use List
+from std.Logic use ◌↔◌
+from std.Option use Option, none, some
+from std.Path use ap, subst, refl, sym, ◌≡◌, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub check-returns-else-from_sec1 {𝓁} : check-returns-else-from_sec1-goal {𝓁}
+check-returns-else-from_sec1 known =
+  let bad = known.from_sec1-point.ensures.err known.in-Err.field-0 known.in-Err.is in
+  let a = known.args in
+  ap (λ o. checked (which a.curve) o a.digest.now a.signature.now) (sym bad.1)
+
+same : (x y : Bool) → ((x ≡ false) ↔ (y ≡ false)) → x ≡ y
+same x y h = grind_qf
+
+answer : (c : Which) (p : Point) (d : List ℕ) (out : Bool) (sig : Option (List ℕ × List ℕ))
+  → (sig ≡ none → out ≡ false)
+  → ((r s : List ℕ) → sig ≡ some (r, s) → ((out ≡ false) ↔ (verifies c p d (be r) (be s) ≡ false)))
+  → out ≡ pair c p d sig
+answer c p d out none bad _ = bad refl
+answer c p d out (some (r, s)) _ verdict = same out _ (verdict r s refl)
+
+pub check-returns {𝓁} : check-returns-goal {𝓁}
+check-returns known =
+  let a = known.args in
+  let k = known.in-Ok.field-0 in
+  let ok = known.from_sec1-point.ensures.ok k known.in-Ok.is in
+  let p = ok.1.0 in
+  let called = known.verify.ensures in
+  let out = known.match-verify.value in
+  let d = a.digest.now in
+  let sig = a.signature.now in
+  let c = which k.ctx.curve in
+  let rep = subst (λ v. Rep (which v) (jplain k.ctx.p k.q.x k.q.y k.q.z) p) (sym ok.0) ok.1.2 in
+  let pin : key_of c a.key.now ≡ some p = cc (ok.0, ok.1.1) in
+  let result = answer c p d out (der_signature sig)
+    (λ h. grind_qf (called.strict h, called.key_kept))
+    (λ r s h. let iff = called.verdict r s h p rep in
+      (λ e. iff.0 (grind_qf (called.key_kept, e)), λ e. grind_qf (iff.1 e))) in
+  let eq = result ∙ ap (λ o. checked c o d sig) (sym pin) in
+  cc (eq, ok.0)

@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rattle_library(
+    name = "signature",
+    deps = [
+        "//third_party/exograph/exo_ecdsa:exo_ecdsa_rt",
+        "//third_party/hognose/crypto",
+        "@passhash//hashing/sha256",
+        "@rattle//library/std",
+    ],
+)

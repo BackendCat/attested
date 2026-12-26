@@ -1,0 +1,41 @@
+//! ECDSA over a precomputed digest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use exo_ecdsa_rt::{Curve, EcdsaError, PublicKey, verify};
+ghost { use Rattle.exo_ecdsa_rt.specs as ec };
+
+pub fn check(curve: Curve, key: &[u8], digest: &[u8], signature: &[u8]) -> bool
+    ensures { result ≡ specs.valid (ec.which curve) key.now digest.now signature.now }
+{
+    let Ok(point) = PublicKey::from_sec1(curve, key) else {
+        return false;
+    };
+    match verify(&point, digest, signature) {
+        Ok(_) => true,
+        Err(EcdsaError::BadSignature) => false,
+        Err(EcdsaError::BadKey) => false,
+    }
+}
+
+pub fn digest(kind: usize, key: &[u8], hash: &[u8], sig: &[u8]) -> bool
+    ensures { result ≡ specs.digest kind key.now hash.now sig.now }
+{
+    match kind {
+        2 => check(Curve::P256, key, hash, sig),
+        3 => check(Curve::P384, key, hash, sig),
+        _ => false,
+    }
+}
+
+/// X.509 selects a digest independently of the issuer's curve.
+pub fn signed(kind: usize, key: &[u8], alg: usize, message: &[u8], sig: &[u8]) -> bool
+    ensures { result ≡ specs.signed kind key.now alg message.now sig.now }
+{
+    match alg {
+        4 => digest(kind, key, &sha256::sha256(message), sig),
+        5 => digest(kind, key, &crypto::sha512::sha384(message), sig),
+        _ => false,
+    }
+}

@@ -1,0 +1,28 @@
+from Prim.Native.Nat use ℕ
+from Rattle.exo_ecdsa_rt.specs use Which, Point, key_of, der_signature, verifies, be, p256, p384
+from std.Bool use Bool, cond, false
+from std.List use List
+from std.Option use Option, none, some
+from native.Bool use eqb
+from Rattle.crypto.specs.Sha512 use sha384
+from Rattle.sha256.specs use sha256
+
+abbrev pub pair : Which → Point → List ℕ → Option (List ℕ × List ℕ) → Bool
+pair _ _ _ none = false
+pair c p d (some (r, s)) = verifies c p d (be r) (be s)
+
+abbrev pub checked : Which → Option Point → List ℕ → List ℕ → Bool
+checked _ none _ _ = false
+checked c (some p) d sig = pair c p d (der_signature sig)
+
+abbrev pub valid : Which → List ℕ → List ℕ → List ℕ → Bool
+valid c k d sig = checked c (key_of c k) d sig
+
+-- Key and signature algorithm numbers come from x509.specs.Cert.
+abbrev pub digest : ℕ → List ℕ → List ℕ → List ℕ → Bool
+digest kind k d sig = cond (eqb kind 2) (valid p256 k d sig)
+  (cond (eqb kind 3) (valid p384 k d sig) false)
+
+abbrev pub signed : ℕ → List ℕ → ℕ → List ℕ → List ℕ → Bool
+signed kind k alg m sig = cond (eqb alg 4) (digest kind k (sha256 m) sig)
+  (cond (eqb alg 5) (digest kind k (sha384 m) sig) false)
