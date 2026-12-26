@@ -50,14 +50,16 @@ cat "${4##*:}"
     os.link(d/a, d/"alias")
     assert not run(3, *policy, a, "alias")
     os.link(d/a, d/"-")
-    os.link(d/(a+".attestation.json"), d/"-.attestation.json")
+    run(0, "fetch", "made/tool", "-")
+    assert (d/"-.attestation.json").read_bytes() == old
     assert run(0, *policy, "-").startswith(b"Checking -\n")
     assert not run(3, *policy, "-", "./-")
     assert not run(3, "fetch", "made/tool", "-", a)
     for path in ["one\nsecond", "one\rsecond", "--wheel"]:
         shutil.copy(d/a, d/path)
-        shutil.copy(d/(a+".attestation.json"), d/(path+".attestation.json"))
         if path == "--wheel":
+            run(0, "fetch", "made/tool", path)
+            assert (d/(path+".attestation.json")).read_bytes() == old
             assert run(0, *policy, path).startswith(b"Checking --wheel\n")
         else:
             assert not run(3, *policy, path)
@@ -79,5 +81,5 @@ cat "${4##*:}"
     run(1, *policy, b, a)
     assert run(1, *policy, a, b, "--wheel").startswith(first + labels[1])
     assert b"Checking --wheel" not in run(1, *policy, a, b, "--wheel")
-    assert (d/"calls").read_text().splitlines() == ["called"]*4
-    print("batch checks passed, 4 mock API calls, none during verification")
+    assert (d/"calls").read_text().splitlines() == ["called"]*6
+    print("batch checks passed, 6 mock API calls, none during verification")
