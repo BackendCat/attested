@@ -21,6 +21,7 @@ be in `.cache/upstream`, at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` an
 bazel build //...                          # with all proofs
 bazel test //...                           # the parts
 python3 tests/refused/faults.py            # plants 26 faults, which the proofs have to refuse
+python3 -I tests/refused/inputs.py bazel-bin/cli/attested_cli  # five offline refusals with made-up files
 tests/run.sh bazel-bin/cli/attested_cli    # the program with real records, compared with gh
 tests/made.sh                              # the program with the pins of a made-up log, and 79 mistakes and forgeries for it
 python3 tests/made.py bazel-bin/tests/made/cli/attested_cli --gh

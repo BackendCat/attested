@@ -7,6 +7,7 @@ tests=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
 cd "$work"
+python3 -I "$tests/refused/inputs.py" "$program"
 gh release download v0.2.1 --repo BackendCat/turnabout --pattern turnabout
 gh attestation download turnabout --repo BackendCat/turnabout > /dev/null
 gh attestation trusted-root > trusted_root.jsonl
