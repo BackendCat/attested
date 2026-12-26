@@ -63,6 +63,8 @@ fn release()
         repository: b"BackendCat/unsatcert".to_vec(),
         workflow: b".github/workflows/release.yml".to_vec(),
         branch: Some(b"refs/tags/v0.2.1".to_vec()),
+        commit: None,
+        repository_id: None,
         predicate: b"https://slsa.dev/provenance/v1".to_vec(),
     };
     let tag = b"{\"mediaType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"verificationMaterial\":{\"tlogEntrie\

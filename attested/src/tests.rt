@@ -730,13 +730,22 @@ fn one_release_two_runs()
         repository: b"BackendCat/unsatcert".to_vec(),
         workflow: b".github/workflows/release.yml".to_vec(),
         branch: Some(b"refs/tags/v0.2.1".to_vec()),
+        commit: None,
+        repository_id: None,
         predicate: b"https://slsa.dev/provenance/v1".to_vec(),
     };
+    ask.commit = Some(b"0000000000000000000000000000000000000000".to_vec());
+    assert!(verify_attestation(digest, tag(), &root, &ask).is_none());
+    ask.commit = Some(b"fe9005679c4968292c44eb53ed0d68ab3e4918fc".to_vec());
+    ask.repository_id = Some(b"1".to_vec());
+    assert!(verify_attestation(digest, tag(), &root, &ask).is_none());
+    ask.repository_id = Some(b"1509658467".to_vec());
     let tag_run = verify_attestation(digest, tag(), &root, &ask).unwrap();
     assert_eq!(tag_run.subject, 0);
     assert_eq!(tag_run.bundle.inclusion.time, 1798238523);
     assert!(verify_attestation(digest, manual(), &root, &ask).is_none());
     ask.branch = None;
+    ask.commit = None;
     assert!(verify_attestation(digest, manual(), &root, &ask).is_some());
     assert!(verify_attestation(&[0; 32], tag(), &root, &ask).is_none());
     let mut mixed = tag();

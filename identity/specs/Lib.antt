@@ -34,6 +34,13 @@ says b n value = elim (claim b n) [
   | some x ↦ is b x.0 x.1 value
 ]
 
+-- What the authority wrote, for a caller to show or to compare.
+abbrev pub told : List ℕ → ℕ → Option (List ℕ)
+told b n = elim (claim b n) [
+  | none ↦ none
+  | some x ↦ some (slice b x.0 x.1)
+]
+
 -- A single GeneralName in the SAN sequence.
 abbrev pub name : List ℕ → ℕ → List ℕ → Bool
 name b tag value = elim (cert b) [
@@ -58,3 +65,9 @@ workflow b repo file requested = elim (claim b 14) [
 
 abbrev pub signer : List ℕ → List ℕ → List ℕ → Bool
 signer b issuer who = says b 8 issuer && (name b 134 who || name b 129 who)
+
+abbrev pub requested : List ℕ → ℕ → Option (List ℕ) → Bool
+requested b n expected = elim expected [
+  | none ↦ true
+  | some value ↦ says b n value
+]

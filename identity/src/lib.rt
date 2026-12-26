@@ -25,6 +25,16 @@ pub fn claim(b: &[u8], n: u8) -> Option<(usize, usize)>
     Some((i, j))
 }
 
+/// The text of a Fulcio claim. Only meaningful after issuance.
+pub fn told(b: &[u8], n: u8) -> Option<Vec<u8>>
+    ensures { result ≡ specs.told b.now n }
+{
+    let Some((i, j)) = claim(b, n) else {
+        return None;
+    };
+    Some(b[i..j].to_vec())
+}
+
 fn says(b: &[u8], n: u8, value: &[u8]) -> bool
     ensures { result ≡ specs.says b.now n value.now }
 {
@@ -102,3 +112,12 @@ pub fn signer(b: &[u8], issuer: &[u8], who: &[u8]) -> bool
 
 #[cfg(test)]
 mod tests;
+
+pub fn requested(b: &[u8], n: u8, expected: &Option<Vec<u8>>) -> bool
+    ensures { result ≡ specs.requested b.now n expected.now }
+{
+    match expected {
+        None => true,
+        Some(value) => says(b, n, value),
+    }
+}

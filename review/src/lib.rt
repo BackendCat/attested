@@ -27,7 +27,6 @@ pub struct Verified {
     trust: Trust,
     ask: Asked,
     evidence: Evidence,
-    commit: Vec<u8>,
 }
 
 pub fn verify(file: &[u8], bundles: &[u8], root: &[u8], policy: &Policy) -> Result<Verified, String>
@@ -151,10 +150,10 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
                 continue;
             }
 
-            let (ask, commit) = request(&bundle, policy)?;
+            let ask = request(&bundle, policy)?;
             let mut failed = Refusal::Chain;
             if let Some(evidence) = attested::check(digest, bundle, &trust, &ask, &mut failed) {
-                return Ok(Verified { ca: a, ct: c, log: records.log, trust, ask, evidence, commit });
+                return Ok(Verified { ca: a, ct: c, log: records.log, trust, ask, evidence });
             }
             match failed {
                 Refusal::Chain => reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain"),
@@ -166,7 +165,7 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
     Err(reason)
 }
 
-fn request(bundle: &Bundle, policy: &Policy) -> Result<(Asked, Vec<u8>), String> {
+fn request(bundle: &Bundle, policy: &Policy) -> Result<Asked, String> {
     if !statement::narrow(&bundle.payload) {
         return Err(String::from("expected signed JSON within 256 fields and depth 128, found oversized or unbalanced objects"));
     }
@@ -214,9 +213,11 @@ fn request(bundle: &Bundle, policy: &Policy) -> Result<(Asked, Vec<u8>), String>
         repository: policy.repo.clone(),
         workflow: workflow.to_vec(),
         branch: Some(branch),
+        commit: Some(commit),
+        repository_id: identity::told(cert, 15),
         predicate: PREDICATE.to_vec(),
     };
-    Ok((ask, commit))
+    Ok(ask)
 }
 
 fn claim(cert: &[u8], number: u8, name: &str) -> Result<Vec<u8>, String> {
@@ -299,6 +300,13 @@ fn explain(reason: Refusal, digest: &[u8; 32]) -> String {
     })
 }
 
+fn optional(value: &Option<Vec<u8>>) -> String {
+    match value {
+        Some(text) => show(text),
+        None => String::from("<absent>"),
+    }
+}
+
 pub fn verdict(v: &Verified) -> Vec<u8> {
     let repo = show(&v.ask.repository);
     let workflow = show(&v.ask.workflow);
@@ -306,7 +314,7 @@ pub fn verdict(v: &Verified) -> Vec<u8> {
         Some(name) => show(name),
         None => String::from("<unknown>"),
     };
-    let commit = show(&v.commit);
+    let commit = optional(&v.ask.commit);
     let time = v.evidence.bundle.inclusion.time;
     let line = format!("GitHub Actions signed a statement for this file's SHA-256.\nRepository: {repo}\nSigner workflow: {workflow}\nSource ref: {branch}\nSource commit: {commit}\nLog time (Unix seconds UTC): {time}\nThis does not establish how the file was built or whether it is safe to install.");
     line.as_bytes().to_vec()

@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ
 from Rattle.attested.types use Blob, BlobEvidence, Signer, Asked, Bundle, Evidence, Inclusion, Trust
 from Rattle.issuance.specs use issued
 from Rattle.promise.specs use promised
-from Rattle.identity.specs use workflow, signer
+from Rattle.identity.specs use workflow, signer, requested
 from Rattle.envelope.specs use statement, blob
 from Rattle.entry.specs use dsse, hashedrekord
 from Rattle.rekor.specs use timestamp, tree
@@ -32,6 +32,8 @@ abbrev pub Attestation : Bundle → Trust → Asked → List ℕ → Type 0
 Attestation b trust ask issuer =
   Certified b.certificate trust b.inclusion.time issuer
   × (workflow b.certificate ask.repository ask.workflow ask.branch ≡ true)
+  × (requested b.certificate 13 ask.commit ≡ true)
+  × (requested b.certificate 15 ask.repository_id ≡ true)
   × (statement b.certificate b.payload b.signature ≡ true)
   × Logged (dsse b.envelope_hash b.payload b.signature b.certificate) b.inclusion trust
 
