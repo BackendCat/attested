@@ -317,10 +317,6 @@ fn compare(policy: &Policy, ask: &Asked) -> Result<(), String>
     if ask.predicate != PREDICATE {
         return Err(String::from("this is no SLSA provenance v1"));
     }
-    if matches!(policy.branch, Wanted::Any) && branch.starts_with(b"refs/pull/") {
-        let found = show(branch);
-        return Err(format!("this was built from a pull request, '{found}'. --ref any doesn't cover those"));
-    }
     agree(&policy.branch, branch)?;
     require("--workflow", &policy.workflow, &Some(ask.workflow.clone()))?;
     require("--commit", &policy.commit, &ask.commit)?;
@@ -340,6 +336,10 @@ fn agree(wanted: &Wanted, actual: &[u8]) -> Result<(), String>
     ensures { result ≡ Ok tt → specs.agrees wanted.now (Some actual.now) }
 {
     let Wanted::Exactly(want) = wanted else {
+        if is_pull(actual) {
+            let found = show(actual);
+            return Err(format!("this was built from a pull request, '{found}'. --ref any doesn't cover those"));
+        }
         return Ok(());
     };
     if want.as_slice() == actual {
@@ -437,8 +437,8 @@ fn explain(reason: Refusal, digest: &[u8; 32]) -> String {
         Refusal::Statement => "the statement is no SLSA provenance v1, or malformed",
         Refusal::Digest(ds) => {
             let actual = show(&entry::hex(digest));
-            let count = ds.len();
-            return format!("this is about {count} other file(s). Yours has the SHA-256 {actual}. It is another file of the release, or it was changed");
+            let others = if ds.len() == 1 { String::from("another file") } else { let count = ds.len(); format!("{count} other files") };
+            return format!("this record is about {others}. Yours has the SHA-256 {actual}. It is another file of the release, or it was changed");
         }
     })
 }
@@ -465,6 +465,12 @@ fn is_tag(name: &[u8]) -> bool
     ensures { result ≡ specs.is_tag (Some name.now) }
 {
     name.len() >= 10 && x509::der::is(name, 0, 10, b"refs/tags/")
+}
+
+fn is_pull(name: &[u8]) -> bool
+    ensures { result ≡ specs.is_pull name.now }
+{
+    name.len() >= 10 && x509::der::is(name, 0, 10, b"refs/pull/")
 }
 
 fn row(line: &[u8], asked: bool, name: &[u8], value: &[u8]) -> Vec<u8>

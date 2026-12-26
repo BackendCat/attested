@@ -308,7 +308,7 @@ case("a name that changed hands, number asked", 1, ["'100'", "'999'"], ("--tag",
 case("a certificate without a number", 1, ["has none"], ("--tag", "v1", "--repo-id", "100"), claims={15: None})
 case("a statement about several files", 0, ["name of the file: program-linux"],
      statement=edit(lambda s: s["subject"].insert(0, subject("program-windows", b"other"))))
-case("a statement about another file", 1, ["1 other file(s)"],
+case("a statement about another file", 1, ["this record is about another file."],
      statement=edit(lambda s: s.update(subject=[subject("program-windows", b"other")])))
 case("a statement that tells another commit", 0, ["--commit " + "11" * 20], statement=edit(
     lambda s: s["predicate"]["buildDefinition"].update(resolvedDependencies=[{"digest": {"gitCommit": "99" * 20}}])))

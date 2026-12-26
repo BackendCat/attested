@@ -4,3 +4,4 @@
 /MODULE.bazel.lock
 __pycache__/
 /tests/wycheproof/src/cases.rt
+/tests/refused/work/

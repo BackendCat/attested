@@ -50,9 +50,15 @@ abbrev pub includes : Option (List ℕ) → Option (List ℕ) → Type 0
 includes none _ = Unit {0}
 includes (some x) actual = actual ≡ some x
 
--- The ref has no silent default: a person names it, or says that any will do.
+-- refs/pull/
+abbrev pub is_pull : List ℕ → Bool
+is_pull ref = leb 10 (length ref) && is ref 0 10 [ 114, 101, 102, 115, 47, 112, 117, 108, 108, 47 ]
+
+-- The ref has no silent default: a person names it, or says that any will do. Any is
+-- no pull request, since the code of one can be from a stranger.
 abbrev pub agrees : Wanted → Option (List ℕ) → Type 0
-agrees Any _ = Unit {0}
+agrees Any none = Unit {0}
+agrees Any (some r) = is_pull r ≡ false
 agrees (Exactly r) actual = actual ≡ some r
 
 abbrev pub Requested : Policy → Asked → Type 0
