@@ -1,0 +1,313 @@
+//! Admission limits and identity policy for public GitHub attestations.
+
+#![targets("x86_64-linux")]
+
+use attested::{Asked, Bundle, Evidence, Refusal, Trust};
+use coilson::Json;
+
+ghost { from Rattle.sha256.specs use sha256 };
+
+const ORIGIN: &[u8] = b"rekor.sigstore.dev - 4550998590437189948";
+const LOG_ID: &[u8] = b"wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=";
+const PREDICATE: &[u8] = b"https://slsa.dev/provenance/v1";
+
+#[derive(Drop)]
+pub struct Policy {
+    pub repo: Vec<u8>,
+    pub workflow: Option<Vec<u8>>,
+    pub branch: Option<Vec<u8>>,
+    pub commit: Option<Vec<u8>>,
+}
+
+#[derive(Drop)]
+pub struct Verified {
+    ca: usize,
+    ct: usize,
+    log: usize,
+    trust: Trust,
+    ask: Asked,
+    evidence: Evidence,
+    commit: Vec<u8>,
+}
+
+pub fn verify(file: &[u8], bundles: &[u8], root: &[u8], policy: &Policy) -> Result<Verified, String>
+    ensures { (v : _) → result ≡ Ok v → specs.Valid (sha256 file.now) root.now v }
+{
+    let digest = sha256::sha256(file);
+    let records = records(root)?;
+    let lines = lines(bundles)?;
+    let mut failures = String::new();
+    let mut index = 0usize;
+    for j in &lines {
+        index = index.saturating_add(1);
+        match review(&digest, j, root, &records, policy) {
+            Ok(v) => return Ok(v),
+            Err(reason) => failures.push_str(&format!("bundle {index} - {reason}\n")),
+        }
+    }
+    Err(failures)
+}
+
+fn parse(text: &[u8]) -> Result<Json, String> {
+    if !statement::narrow(text) {
+        return Err(String::from("expected balanced JSON with at most 256 fields per object and depth 128, found excess or unmatched delimiters"));
+    }
+    statement::strict(text).ok_or(String::from("expected UTF-8 JSON, found invalid syntax or duplicate names"))
+}
+
+fn lines(text: &[u8]) -> Result<Vec<Json>, String> {
+    if let Ok(j) = parse(text) {
+        return Ok(vec![j]);
+    }
+    let mut lines = Vec::new();
+    let mut line = Vec::new();
+    for &b in text {
+        if b == 10 {
+            if lines.len() >= 30 {
+                return Err(String::from("expected at most 30 bundles, found more"));
+            }
+            lines.push(parse(&line)?);
+            line = Vec::new();
+        } else {
+            line.push(b);
+        }
+    }
+    if !line.is_empty() {
+        if lines.len() >= 30 {
+            return Err(String::from("expected at most 30 bundles, found more"));
+        }
+        lines.push(parse(&line)?);
+    }
+    if lines.is_empty() {
+        return Err(String::from("expected at least one bundle, found an empty file"));
+    }
+    Ok(lines)
+}
+
+#[derive(Drop)]
+struct Records {
+    authorities: usize,
+    logs: usize,
+    log: usize,
+}
+
+fn records(root: &[u8]) -> Result<Records, String> {
+    let j = match parse(root) {
+        Ok(j) => j,
+        Err(reason) => return Err(format!("trusted root - {reason}")),
+    };
+    let Some(Json::Array(cas)) = j.get("certificateAuthorities") else {
+        return Err(String::from("expected certificate authorities in the root, found no list"));
+    };
+    let Some(Json::Array(ct)) = j.get("ctlogs") else {
+        return Err(String::from("expected certificate logs in the public root, found no list"));
+    };
+    let Some(Json::Array(logs)) = j.get("tlogs") else {
+        return Err(String::from("expected public transparency logs in the root, found no list"));
+    };
+    if cas.is_empty() || ct.is_empty() || cas.len() > 8 || ct.len() > 8 || logs.len() > 8 {
+        return Err(String::from("expected 1 to 8 authorities and logs per root list, found an empty or oversized list"));
+    }
+    for log in 0..logs.len() {
+        let Some(id) = logs[log].get("logId") else {
+            continue;
+        };
+        if statement::matches(id, "keyId", LOG_ID) && statement::matches(&logs[log], "baseUrl", b"https://rekor.sigstore.dev") {
+            return Ok(Records { authorities: cas.len(), logs: ct.len(), log });
+        }
+    }
+    Err(String::from("expected the public Rekor v1 key in the root, found no matching record"))
+}
+
+fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &Policy) -> Result<Verified, String>
+    ensures { (v : _) → result ≡ Ok v → specs.Valid digest.now root.now v }
+{
+    if let Some(Json::Object(fields)) = j.get("verificationMaterial") {
+        for (name, value) in fields {
+            match name.as_str() {
+                "certificate" | "tlogEntries" => {}
+                "timestampVerificationData" => {
+                    if !matches!(value, Json::Object(entries) if entries.is_empty()) {
+                        return Err(String::from("expected Rekor v1 without additional timestamps, found unsupported timestamp evidence"));
+                    }
+                }
+                _ => return Err(String::from("expected certificate and log records, found unknown verification material")),
+            }
+        }
+    }
+    let mut reason = String::from("expected usable keys in the public root, found no valid combination");
+    for a in 0..records.authorities {
+        for c in 0..records.logs {
+            let Some(trust) = trusted::select(root, ORIGIN, a, c, records.log) else {
+                continue;
+            };
+            let mut why = "";
+            let Some(bundle) = sigstore::dsse(j, ORIGIN, &mut why) else {
+                return Err(String::from(why));
+            };
+            let time = bundle.inclusion.time;
+            if time < trust.authority.start || time > trust.authority.end {
+                reason = format!("expected an authority valid at log time {time}, found an inactive chain");
+                continue;
+            }
+
+            let (ask, commit) = request(&bundle, policy)?;
+            let mut failed = Refusal::Chain;
+            if let Some(evidence) = attested::check(digest, bundle, &trust, &ask, &mut failed) {
+                return Ok(Verified { ca: a, ct: c, log: records.log, trust, ask, evidence, commit });
+            }
+            match failed {
+                Refusal::Chain => reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain"),
+                Refusal::CertificateLog => reason = String::from("expected a logged signing certificate, found no valid log signature under these keys"),
+                other => return Err(explain(other, digest)),
+            }
+        }
+    }
+    Err(reason)
+}
+
+fn request(bundle: &Bundle, policy: &Policy) -> Result<(Asked, Vec<u8>), String> {
+    if !statement::narrow(&bundle.payload) {
+        return Err(String::from("expected signed JSON within 256 fields and depth 128, found oversized or unbalanced objects"));
+    }
+    let cert = &bundle.certificate;
+    let source = claim(cert, 12, "source repository")?;
+    let mut url = b"https://github.com/".to_vec();
+    url.extend_from_slice(&policy.repo);
+    expect("source repository", &url, &source)?;
+
+    let branch = claim(cert, 14, "source ref")?;
+    let commit = claim(cert, 13, "source commit")?;
+    let signer = claim(cert, 9, "signer workflow")?;
+    url.push(b'/');
+    let mut suffix = vec![b'@'];
+    suffix.extend_from_slice(&branch);
+    let Some(rest) = signer.strip_prefix(url.as_slice()) else {
+        return Err(mismatch("signer repository prefix", &url, &signer));
+    };
+    let Some(workflow) = rest.strip_suffix(suffix.as_slice()) else {
+        return Err(mismatch("signer ref suffix", &suffix, &signer));
+    };
+    if !workflow.starts_with(b".github/workflows/") || workflow.contains(&b'@') || !visible(workflow) {
+        let found = show(workflow);
+        return Err(format!("expected a .github/workflows/ path, found {found}"));
+    }
+    if !branch.starts_with(b"refs/") || !visible(&branch) {
+        let found = show(&branch);
+        return Err(format!("expected a full source ref, found {found}"));
+    }
+    if !sha(&commit) {
+        let found = show(&commit);
+        return Err(format!("expected a full source commit, found {found}"));
+    }
+    if let Some(path) = &policy.workflow {
+        expect("signer workflow", path, workflow)?;
+    }
+    if let Some(requested) = &policy.branch {
+        expect("source ref", requested, &branch)?;
+    }
+    if let Some(requested) = &policy.commit {
+        expect("source commit", requested, &commit)?;
+    }
+
+    let ask = Asked {
+        repository: policy.repo.clone(),
+        workflow: workflow.to_vec(),
+        branch: Some(branch),
+        predicate: PREDICATE.to_vec(),
+    };
+    Ok((ask, commit))
+}
+
+fn claim(cert: &[u8], number: u8, name: &str) -> Result<Vec<u8>, String> {
+    let Some((start, end)) = identity::claim(cert, number) else {
+        return Err(format!("expected {name} in the certificate, found no readable value"));
+    };
+    Ok(cert[start..end].to_vec())
+}
+
+fn expect(name: &str, expected: &[u8], found: &[u8]) -> Result<(), String> {
+    if expected != found {
+        return Err(mismatch(name, expected, found));
+    }
+    Ok(())
+}
+
+fn mismatch(name: &str, expected: &[u8], found: &[u8]) -> String {
+    let wanted = show(expected);
+    let actual = show(found);
+    format!("expected {name} '{wanted}', found '{actual}' in the supplied certificate")
+}
+
+pub fn visible(bytes: &[u8]) -> bool {
+    if bytes.is_empty() || bytes.len() > 1024 {
+        return false;
+    }
+    for &b in bytes {
+        if b < 32 || b > 126 {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn sha(bytes: &[u8]) -> bool {
+    if bytes.len() != 40 {
+        return false;
+    }
+    for &b in bytes {
+        if !b.is_ascii_digit() && !(b >= b'a' && b <= b'f') {
+            return false;
+        }
+    }
+    true
+}
+
+fn show(bytes: &[u8]) -> String {
+    if !visible(bytes) {
+        return String::from("<empty, non-ASCII or over 1024 bytes>");
+    }
+    let mut text = String::new();
+    for &b in bytes {
+        text.push(b as char);
+    }
+    text
+}
+
+fn explain(reason: Refusal, digest: &[u8; 32]) -> String {
+    String::from(match reason {
+        Refusal::Chain => "expected a trusted certificate, found no valid chain",
+        Refusal::CertificateLog => "expected a certificate log signature, found no valid signature",
+        Refusal::Identity => "expected GitHub Actions and the same workflow in the certificate name, found conflicting identity claims",
+        Refusal::Signature => "expected this workflow's signature on the statement, found an invalid signature",
+        Refusal::Entry => "expected the signed statement in the log, found different entry bytes",
+        Refusal::LogKey => "expected the public Rekor v1 key, found another log ID",
+        Refusal::Time => "expected a signed log time, found an invalid time signature or inactive key",
+        Refusal::Tree => "expected a signed tree containing this entry, found a bad path or checkpoint signature",
+        Refusal::Statement => "expected in-toto v1 with SLSA provenance v1 and subject digests, found another type or malformed statement",
+        Refusal::Digest(ds) => {
+            let actual = show(&entry::hex(digest));
+            let Some(first) = ds.first() else {
+                return format!("expected SHA-256 {actual}, found no SHA-256 subjects");
+            };
+            if first.len() != 32 {
+                return format!("expected SHA-256 {actual}, found a malformed subject");
+            }
+            let expected = show(&entry::hex(first));
+            return format!("expected a subject matching file SHA-256 {actual}, found no match (first subject {expected})");
+        }
+    })
+}
+
+pub fn verdict(v: &Verified) -> Vec<u8> {
+    let repo = show(&v.ask.repository);
+    let workflow = show(&v.ask.workflow);
+    let branch = match &v.ask.branch {
+        Some(name) => show(name),
+        None => String::from("<unknown>"),
+    };
+    let commit = show(&v.commit);
+    let time = v.evidence.bundle.inclusion.time;
+    let line = format!("GitHub Actions signed a statement for this file's SHA-256.\nRepository: {repo}\nSigner workflow: {workflow}\nSource ref: {branch}\nSource commit: {commit}\nLog time (Unix seconds UTC): {time}\nThis does not establish how the file was built or whether it is safe to install.");
+    line.as_bytes().to_vec()
+}

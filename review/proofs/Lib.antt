@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Rattle.review.crate.needs use review-returns-in-Some-goal
+from std.Path use subst
+from Rattle.review.specs use Valid
+from Rattle.review.types use Verified
+pub ruleset default_tactic = (auto, with_elements, with_lists)
+
+
+pub review-returns-in-Some {𝓁} : review-returns-in-Some-goal {𝓁}
+review-returns-in-Some known v ok =
+  let chosen = known.select-trust.ensures.value _ known.in-Some-select.is in
+  let valid = (known.check.ensures.sound _ known.in-Some-check.is).1 in
+  let checked : Verified = record {
+      ca = known.loop-a.a; ct = known.loop-c.c; log = known.args.records.now.log;
+      trust = known.in-Some-select.field-0; ask = known.in_ok-ask.field-0.0;
+      evidence = known.in-Some-check.field-0; commit = known.in_ok-ask.field-0.1 } in
+  subst (Valid known.args.digest.now known.args.root.now) {x = checked} {y = v}
+    (grind only ok) (chosen, valid)

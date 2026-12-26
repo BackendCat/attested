@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "review",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//attested",
+        "//entry",
+        "//identity",
+        "//sigstore",
+        "//statement",
+        "//trusted",
+        "@matrix_client//third_party/coilson",
+        "@passhash//hashing/sha256",
+        "@rattle//library/std",
+    ],
+)
