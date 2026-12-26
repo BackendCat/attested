@@ -70,6 +70,8 @@ Then the tag isn't in the certificate: ask for `--ref refs/heads/main`, and the 
 The status is 0 for yes, 1 for refused, 2 if a file can't be read or the verdict can't be written, and 3 for a wrong call. `attested
 --help` has all options.
 
+For several files, [check every signed name and digest with gh](docs/release-set.md). This catches a file named for another processor.
+
 ## Install
 
 Take `attested-0.1.0-linux-x86_64.tar.gz` from the [releases](https://github.com/BackendCat/attested/releases). A program can't vouch for
