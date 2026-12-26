@@ -3,10 +3,12 @@ from Prim.Native.Nat use suc, ℕ
 pub from Rattle.std.specs.System.Files use Kept
 pub from Rattle.std.specs.System.Fs.Clauses use IsPath
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsClose, IsOpen, IsRead, IsStart, IsWrite
+from Rattle.std.specs.System.Fs.Status use IsStatus
 from Rattle.std.specs.System.Io use bytes_read
 from Rattle.std.specs.Lemmas.Fs use Means
 from Rattle.review.specs use Valid, verdict, Requested
-from Rattle.review.types use Verified, Policy
+from Rattle.review.specs use TAGS
+from Rattle.review.types use Any, Exactly, Policy, Verified, Wanted
 from Rattle.sha256.specs use sha256
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
@@ -16,7 +18,7 @@ from RattleIntegers.Integer use pos
 from RattleLanguage.Options use all
 from native.Bool use leb, eqb
 from native.List use length
-from std.Bool use Bool, true, false, cond, ◌&&◌
+from std.Bool use Bool, true, false, cond, ◌&&◌, ◌||◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
@@ -31,29 +33,55 @@ pub record Options : Type 0 where
   pub root : List ℕ
   pub policy : Policy
 
+-- /etc/attested/trusted_root.jsonl
 abbrev pub system_root : List ℕ
-system_root = [ 47, 101, 116, 99, 47, 97, 116, 116, 101, 115, 116, 101, 100, 47, 116, 114, 117, 115, 116, 101, 100, 95, 114, 111, 111, 116, 46, 106, 115, 111, 110 ]
+system_root = [ 47, 101, 116, 99, 47, 97, 116, 116, 101, 115, 116, 101, 100, 47, 116, 114, 117, 115, 116, 101, 100, 95, 114, 111, 111, 116, 46, 106, 115, 111, 110, 108 ]
 
 abbrev pub defaulted : Option (List ℕ) → List ℕ → List ℕ
 defaulted (Some value) _ = value
 defaulted None fallback = fallback
 
-abbrev same_flag : List ℕ → List ℕ → Bool
+abbrev pub same_flag : List ℕ → List ℕ → Bool
 same_flag [] [] = true
 same_flag (x ∷ xs) (y ∷ ys) = eqb x y && same_flag xs ys
 same_flag _ _ = false
 
--- A projection of the arguments on success. No claim that all such
--- lists are accepted. Each flag takes one value.
-abbrev pub scan : List (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Options
+-- .github/workflows/
+abbrev pub FOLDER : List ℕ
+FOLDER = [ 46, 103, 105, 116, 104, 117, 98, 47, 119, 111, 114, 107, 102, 108, 111, 119, 115, 47 ]
+
+abbrev pub has_slash : List ℕ → Bool
+has_slash [] = false
+has_slash (x ∷ xs) = eqb x 47 || has_slash xs
+
+-- A name alone means a file in the folder where GitHub looks for workflows.
+abbrev pub workflow_path : List ℕ → List ℕ
+workflow_path name = cond (has_slash name) name (FOLDER ++ name)
+
+abbrev pub tagged : List ℕ → Wanted
+tagged name = Exactly (TAGS ++ name)
+
+-- The word "any" stands for every ref. A real ref begins with refs/.
+abbrev pub read_ref : List ℕ → Wanted
+read_ref value = cond (same_flag value [ 97, 110, 121 ]) Any (Exactly value)
+
+abbrev pub or_nothing : Option Wanted → Wanted
+or_nothing (Some wanted) = wanted
+or_nothing None = Exactly []
+
+-- What the arguments ask for, if the program takes them. That it takes them all is
+-- not claimed. Each option has one value. Without --tag and --ref the ref that is
+-- asked for is empty, and no certificate has that.
+abbrev pub scan : List (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option Wanted → Option (List ℕ) → Options
 scan (f ∷ v ∷ rest) bundle root repo repository_id workflow branch commit =
   scan rest
     (cond (same_flag f [ 45, 45, 98, 117, 110, 100, 108, 101 ]) (Some v) bundle)
     (cond (same_flag f [ 45, 45, 114, 111, 111, 116 ]) (Some v) root)
     (cond (same_flag f [ 45, 45, 114, 101, 112, 111 ]) (Some v) repo)
     (cond (same_flag f [ 45, 45, 114, 101, 112, 111, 45, 105, 100 ]) (Some v) repository_id)
-    (cond (same_flag f [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ]) (Some v) workflow)
-    (cond (same_flag f [ 45, 45, 114, 101, 102 ]) (Some v) branch)
+    (cond (same_flag f [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ]) (Some (workflow_path v)) workflow)
+    (cond (same_flag f [ 45, 45, 116, 97, 103 ]) (Some (tagged v))
+      (cond (same_flag f [ 45, 45, 114, 101, 102 ]) (Some (read_ref v)) branch))
     (cond (same_flag f [ 45, 45, 99, 111, 109, 109, 105, 116 ]) (Some v) commit)
 scan _ bundle root repo repository_id workflow branch commit = record {
   bundle = bundle;
@@ -61,7 +89,7 @@ scan _ bundle root repo repository_id workflow branch commit = record {
   policy = record {
     repo = defaulted repo [];
     workflow = workflow;
-    branch = branch;
+    branch = or_nothing branch;
     repository_id = repository_id;
     commit = commit;
   };
@@ -69,6 +97,23 @@ scan _ bundle root repo repository_id workflow branch commit = record {
 
 abbrev pub options : List (List ℕ) → Options
 options words = scan words None None None None None None None
+
+-- --version
+abbrev pub version : List ℕ
+version = [ 45, 45, 118, 101, 114, 115, 105, 111, 110 ]
+
+-- --help
+abbrev pub help : List ℕ
+help = [ 45, 45, 104, 101, 108, 112 ]
+
+-- One of them is the only argument, so that there is nothing to judge.
+abbrev pub IsQuestion : List (List ℕ) → Type 0
+IsQuestion arguments =
+  (program : List ℕ) × ((arguments ≡ [ program, version ]) ⊎ (arguments ≡ [ program, help ]))
+
+-- "attested". Every text but a verdict begins with it.
+abbrev pub own_name : List ℕ
+own_name = [ 97, 116, 116, 101, 115, 116, 101, 100 ]
 
 abbrev pub paths_in : List (List ℕ) → Paths
 paths_in (_ ∷ _ ∷ artifact ∷ words) =
@@ -108,7 +153,7 @@ Evidence paths policy text line now =
   (root : List ℕ) × (v : Verified) × Valid (sha256 text) root v
   × Requested policy v.ask × ReadFile 3 paths.root root now
   × ((bundle : List ℕ) × ReadFile 2 paths.bundle bundle now)
-  × (line ≡ verdict v)
+  × (line ≡ verdict policy v)
 
 abbrev pub IsVerified : Paths → Policy → List ℕ → Log → Type 0
 IsVerified paths policy line now =
@@ -130,7 +175,9 @@ pub data Next (artifact : List ℕ) (earlier : Log) (call : Exchange) : (session
   says_verified : (line : List ℕ) → (bundle root : List ℕ) → (p : Policy)
     → IsVerified (record { artifact = artifact; bundle = bundle; root = root }) p line earlier
     → IsWrite 1 (line ++ [ 10 ]) call → Next artifact earlier call 4
-  says_else : (line : List ℕ) → IsWrite 2 line call → Next artifact earlier call 0
+  asks_date : (session descriptor : ℕ) → IsStatus descriptor call → Next artifact earlier call session
+  says_else : (file : ℕ) (text : List ℕ) → (file ≡ 1) ⊎ (file ≡ 2) → IsWrite file (own_name ++ text) call
+    → Next artifact earlier call 0
 
 abbrev pub IsNext : Paths → Log → Exchange → ℕ → Type 0
 IsNext paths = Next paths.artifact

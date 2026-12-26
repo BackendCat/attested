@@ -14,6 +14,7 @@ use Rattle.attested_cli.crate.needs as needs
 from Rattle.attested_cli.specs use
   Evidence, ReadFile, Finished, HasRead, IsNext, Judging, Paths, WasVerified, WasSaid, closes, opened, opens_bundle,
   opens_artifact, opens_root, says_verified, starts
+from Rattle.review.specs use Valid
 from Rattle.review.types use Policy
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
@@ -120,13 +121,13 @@ pub judge-open-artifact-always {𝓁} : ⦃hidden : ffi-os_string-OsString-read-
 judge-open-artifact-always ghosts _ =
   within_claim (ghost_for (Judging ghosts.paths)) (Judging ghosts.paths) (means_it (Judging ghosts.paths))
 
-pub judge-read_to_end-artifact_bytes-requires-clause-claim {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
-  → needs.judge-read_to_end-artifact_bytes-requires-clause-claim-goal {𝓁}
-judge-read_to_end-artifact_bytes-requires-clause-claim ghosts _ = means_it (Judging ghosts.paths)
+pub judge-hash_to_end-digest-requires-clause-claim {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
+  → needs.judge-hash_to_end-digest-requires-clause-claim-goal {𝓁}
+judge-hash_to_end-digest-requires-clause-claim ghosts _ = means_it (Judging ghosts.paths)
 
-pub judge-read_to_end-artifact_bytes-requires-clause-opened {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
-  → needs.judge-read_to_end-artifact_bytes-requires-clause-opened-goal {𝓁}
-judge-read_to_end-artifact_bytes-requires-clause-opened ghosts known =
+pub judge-hash_to_end-digest-requires-clause-opened {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
+  → needs.judge-hash_to_end-digest-requires-clause-opened-goal {𝓁}
+judge-hash_to_end-digest-requires-clause-opened ghosts known =
   at_its_beginning ghosts.paths.artifact errno (progress known.this-call.ends known.io.old)
     (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-artifact.ensures.io.0) _ known.in-Ok.is
 
@@ -175,6 +176,10 @@ pub judge-open-root-always {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidd
 judge-open-root-always ghosts _ =
   within_claim (ghost_for (Judging ghosts.paths)) (Judging ghosts.paths) (means_it (Judging ghosts.paths))
 
+pub judge-date_of-written-requires-clause-claim {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
+  → needs.judge-date_of-written-requires-clause-claim-goal {𝓁}
+judge-date_of-written-requires-clause-claim ghosts _ = means_it (Judging ghosts.paths)
+
 pub judge-read_to_end-root_bytes-requires-clause-claim {𝓁} : ⦃hidden : ffi-os_string-OsString-read-Hidden {𝓁}⦄
   → needs.judge-read_to_end-root_bytes-requires-clause-claim-goal {𝓁}
 judge-read_to_end-root_bytes-requires-clause-claim ghosts _ = means_it (Judging ghosts.paths)
@@ -213,31 +218,31 @@ judge-write-requires-clause-allowed ghosts known =
       ap suc (one_more known.open-bundle.io known.open-root.io known.open-root.ensures.io.0.0 2 known.open-root.ensures.io.1 (omega only third)) in
   let last = next (progress known.this-call.ends known.open-root.io) in
   let to = same_after last a_start known.stdout_session-output.ensures.io.0.0 in
-  let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
+  let (text, whole_text, is_digest) = known.hash_to_end-digest.ensures.value _ known.in-Some.is in
   let second : suc (length known.open-artifact.io) ≡ 2 =
       ap suc (one_more known.io.old known.open-artifact.io known.open-artifact.ensures.io.0.0 0 known.open-artifact.ensures.io.1 known.requires.io) in
   let read_bundle = file_read 2 ghosts.paths.bundle (progress known.this-call.ends known.open-artifact.io)
       (named_so (progress known.this-call.ends known.open-artifact.io) known.requires.plain.are_named.1 known.open-bundle.ensures.io.0)
-      known.in-Ok-open.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end.field-0
+      known.in-Ok-open.field-0 known.borrow-read_to_end.new.session known.in-Some-read_to_end.field-0
       known.in-Ok-open.is second (known.read_to_end-bundle_bytes.ensures.value _ known.in-Some-read_to_end.is) in
   let read_root = file_read 3 ghosts.paths.root (progress known.this-call.ends known.open-bundle.io)
       (named_so (progress known.this-call.ends known.open-bundle.io) known.requires.plain.are_named.2 known.open-root.ensures.io.0)
-      known.in-Ok-open-2.field-0 known.borrow-read_to_end-5.new.session known.in-Some-read_to_end-2.field-0
+      known.in-Ok-open-2.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end-2.field-0
       known.in-Ok-open-2.is third (known.read_to_end-root_bytes.ensures.value _ known.in-Some-read_to_end-2.is) in
-  let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-3.result.now =
-      grind only (with_lists, known.deref-3.ensures.value) in
-  let holds : (now : Log) → MayBe known.this-call.ends now → Evidence ghosts.paths known.args.policy.now known.deref.result.now known.verdict-line.result now =
-    λ now later. (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0,
+  let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-2.result.now =
+      grind only (with_lists, known.deref-2.ensures.value) in
+  let holds : (now : Log) → MayBe known.this-call.ends now → Evidence ghosts.paths known.args.policy.now text known.verdict-line.result now =
+    λ now later. (known.deref-2.result.now, known.in-Ok-verify.field-0, subst (λ digest. Valid digest known.deref-2.result.now known.in-Ok-verify.field-0) is_digest (known.verify.ensures.value _ known.in-Ok-verify.is).0,
         (known.verify.ensures.value _ known.in-Ok-verify.is).1,
         subst (λ root. ReadFile 3 ghosts.paths.root root now) same (read_root now later),
         (_, read_bundle now later), known.verdict-line.ensures.value) in
   let verified = was_verified known.verdict-line.result ghosts.paths known.args.policy.now errno (progress known.this-call.ends known.io.old)
       (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-artifact.ensures.io.0)
-      known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is known.requires.io
-      (known.read_to_end-artifact_bytes.ensures.value _ known.in-Some.is) (λ now later. subst (λ text. Evidence ghosts.paths known.args.policy.now text known.verdict-line.result now) is_text (holds now later)) in
-  let is_line : known.deref-4.result.now ≡ known.verdict-line.result ++ [ 10 ] =
-      grind only (with_lists, known.deref-4.ensures.value, known.push.ensures.value) in
-  may_say ghosts.paths known.this-call.ends known.stdout_session-output.result known.deref-4.result.now (to.1 ∙ fourth) to.0
+      known.in-Ok.field-0 known.borrow-hash_to_end.new.session text known.in-Ok.is known.requires.io
+      whole_text holds in
+  let is_line : known.deref-3.result.now ≡ known.verdict-line.result ++ [ 10 ] =
+      grind only (with_lists, known.deref-3.ensures.value, known.push.ensures.value) in
+  may_say ghosts.paths known.this-call.ends known.stdout_session-output.result known.deref-3.result.now (to.1 ∙ fourth) to.0
     (λ now call is_now it. says_verified _ ghosts.paths.bundle ghosts.paths.root known.args.policy.now (verified now is_now)
       (subst (λ line. IsWrite 1 line call) is_line it))
 
@@ -248,42 +253,42 @@ judge-returns ghosts known =
   let fourth : suc (length known.open-root.io) ≡ 4 =
       ap suc (one_more known.open-bundle.io known.open-root.io known.open-root.ensures.io.0.0 2 known.open-root.ensures.io.1 (omega only third)) in
   let to = same_after (next (progress known.this-call.ends known.open-root.io)) a_start known.stdout_session-output.ensures.io.0.0 in
-  let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
+  let (text, whole_text, is_digest) = known.hash_to_end-digest.ensures.value _ known.in-Some.is in
   let second : suc (length known.open-artifact.io) ≡ 2 =
       ap suc (one_more known.io.old known.open-artifact.io known.open-artifact.ensures.io.0.0 0 known.open-artifact.ensures.io.1 known.requires.io) in
   let read_bundle = file_read 2 ghosts.paths.bundle (progress known.this-call.ends known.open-artifact.io)
       (named_so (progress known.this-call.ends known.open-artifact.io) known.requires.plain.are_named.1 known.open-bundle.ensures.io.0)
-      known.in-Ok-open.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end.field-0
+      known.in-Ok-open.field-0 known.borrow-read_to_end.new.session known.in-Some-read_to_end.field-0
       known.in-Ok-open.is second (known.read_to_end-bundle_bytes.ensures.value _ known.in-Some-read_to_end.is) in
   let read_root = file_read 3 ghosts.paths.root (progress known.this-call.ends known.open-bundle.io)
       (named_so (progress known.this-call.ends known.open-bundle.io) known.requires.plain.are_named.2 known.open-root.ensures.io.0)
-      known.in-Ok-open-2.field-0 known.borrow-read_to_end-5.new.session known.in-Some-read_to_end-2.field-0
+      known.in-Ok-open-2.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end-2.field-0
       known.in-Ok-open-2.is third (known.read_to_end-root_bytes.ensures.value _ known.in-Some-read_to_end-2.is) in
-  let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-3.result.now =
-      grind only (with_lists, known.deref-3.ensures.value) in
-  let holds : (now : Log) → MayBe known.this-call.ends now → Evidence ghosts.paths known.args.policy.now known.deref.result.now known.verdict-line.result now =
-    λ now later. (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0,
+  let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-2.result.now =
+      grind only (with_lists, known.deref-2.ensures.value) in
+  let holds : (now : Log) → MayBe known.this-call.ends now → Evidence ghosts.paths known.args.policy.now text known.verdict-line.result now =
+    λ now later. (known.deref-2.result.now, known.in-Ok-verify.field-0, subst (λ digest. Valid digest known.deref-2.result.now known.in-Ok-verify.field-0) is_digest (known.verify.ensures.value _ known.in-Ok-verify.is).0,
         (known.verify.ensures.value _ known.in-Ok-verify.is).1,
         subst (λ root. ReadFile 3 ghosts.paths.root root now) same (read_root now later),
         (_, read_bundle now later), known.verdict-line.ensures.value) in
   let verified = was_verified known.verdict-line.result ghosts.paths known.args.policy.now errno (progress known.this-call.ends known.io.old)
       (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-artifact.ensures.io.0)
-      known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is known.requires.io
-      (known.read_to_end-artifact_bytes.ensures.value _ known.in-Some.is) (λ now later. subst (λ text. Evidence ghosts.paths known.args.policy.now text known.verdict-line.result now) is_text (holds now later)) in
-  let is_line : known.deref-4.result.now ≡ known.verdict-line.result ++ [ 10 ] =
-      grind only (with_lists, known.deref-4.ensures.value, known.push.ensures.value) in
+      known.in-Ok.field-0 known.borrow-hash_to_end.new.session text known.in-Ok.is known.requires.io
+      whole_text holds in
+  let is_line : known.deref-3.result.now ≡ known.verdict-line.result ++ [ 10 ] =
+      grind only (with_lists, known.deref-3.ensures.value, known.push.ensures.value) in
   record {
     plain = tt;
     io = λ is.
       elim known.after-match-write.branch [
           inr way ↦ absurd (cc only (is, way.value-is))
         | inl said ↦
-            let is_all : said.in-Ok-write.field-0 ≡ length known.deref-4.result.now =
-              grind only (said.if-write-len.is, said.len.ensures.value, known.deref-4.ensures.value, with_lists) in
-            let wrote : known.write.ensures.value.0.result ≡ pos (length known.deref-4.result.now) =
+            let is_all : said.in-Ok-write.field-0 ≡ length known.deref-3.result.now =
+              grind only (said.if-write-len.is, said.len.ensures.value, known.deref-3.ensures.value, with_lists) in
+            let wrote : known.write.ensures.value.0.result ≡ pos (length known.deref-3.result.now) =
               was_ok (λ n. n) known.write.ensures.value.0.result known.write.ensures.value.3 said.in-Ok-write.is ∙ ap pos is_all in
             was_said ghosts.paths known.args.policy.now known.stdout_session-output.result known.borrow-write.new known.write.ensures.value.0
-               known.deref-4.result.now known.this-call.ends (to.1 ∙ fourth) to.0 known.write.ensures.value.1
+               known.deref-3.result.now known.this-call.ends (to.1 ∙ fourth) to.0 known.write.ensures.value.1
                known.write.ensures.value.2 _ is_line wrote verified
         ];
   }

@@ -1,21 +1,48 @@
-//! Offline GitHub verification. The logged file sessions follow
-//! BackendCat/unsatcert cli (MIT, see NOTICE).
+//! `attested verify FILE ..`: was this file built by the workflow that you name? It answers without a network. Exits 0 only
+//! after the whole verdict was written, or for `--help` and `--version`. `review` decides. That the verdict is about the
+//! bytes of FILE, the root file and these arguments is proved. The file sessions follow BackendCat/unsatcert cli.
 
 #![targets("x86_64-linux")]
 
 ghost { from Rattle.std.specs.System.Files use Kept };
+ghost { from Rattle.sha256.specs use sha256 };
 
 use std::env::{self, Args};
 use std::ffi::OsString;
 use std::fs::File;
 use std::fs::logged::Logged;
 use std::io;
-use review::{Policy, verify};
+use std::time::SystemTime;
+use review::{Policy, Wanted, show, verify};
 
 const BLOCK: usize = 65536;
-const ARTIFACT: usize = 134217728;
+/// For the bundle and the root file. FILE has no limit, since it isn't kept.
 const JSON: usize = 1048576;
-const USAGE: &str = "usage: attested verify FILE --bundle BUNDLE --repo OWNER/NAME [--repo-id NUMBER] [--workflow PATH] [--ref REF] [--commit SHA] [--root trusted_root.json]";
+const REFUSED: u8 = 1;
+const NO_VERDICT: u8 = 2;
+const WRONG_USE: u8 = 3;
+const DAY: u64 = 86400;
+const OLD: u64 = 90;
+
+const HELP: &str = " 0.1.0
+
+attested verify FILE --bundle BUNDLE --repo OWNER/NAME --tag TAG [more]
+
+Tells offline whether FILE was built by a GitHub workflow of this repository.
+
+  --bundle BUNDLE   what this writes: gh attestation download FILE --repo OWNER/NAME
+  --repo OWNER/NAME the repository, spelled as on GitHub
+  --tag TAG         the release that you want, or in its place:
+  --ref REF         refs/heads/main, for a project that builds releases from a branch,
+                    or the word any. Then an old release passes too.
+  --workflow FILE   the file in .github/workflows/ that makes the releases
+  --commit SHA      the commit, all 40 digits
+  --repo-id NUMBER  GitHub's number of the repository, which stays when a name changes hands
+  --root ROOT       what this writes: gh attestation trusted-root
+                    Without it: /etc/attested/trusted_root.jsonl
+
+Status: 0 it was, and all that you asked for fits. 1 refused. 2 a file can't be read, or
+the verdict can't be written. 3 wrong use. The verdict names what you did not ask for.";
 
 #[derive(Drop)]
 enum Failure {
@@ -26,45 +53,78 @@ enum Failure {
 fn main() -> u8
     always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
     ensures io {
-        result ≡ 0 → specs.IsSaid (specs.paths_in this-call.inputs.arguments) (specs.policy_in this-call.inputs.arguments) io.log
+        result ≡ 0 → specs.IsQuestion this-call.inputs.arguments
+        ⊎ specs.IsSaid (specs.paths_in this-call.inputs.arguments) (specs.policy_in this-call.inputs.arguments) io.log
     }
 {
-    let Some((artifact, bundle, root, policy)) = options(&mut env::args()) else {
-        say(2, USAGE);
-        return 3;
+    if let Some(answer) = about_itself(&mut env::args()) {
+        return if say(1, answer) { 0 } else { NO_VERDICT };
+    }
+    let (artifact, bundle, root, policy) = match options(&mut env::args()) {
+        Ok(asked) => asked,
+        Err(reason) => {
+            say(2, &format!(": {reason}\nattested: all options: attested --help"));
+            return WRONG_USE;
+        }
     };
     match judge_files(artifact, bundle, root, &policy) {
         Ok(status) => status,
         Err(Failure::Refused(reason)) => {
-            say(2, &format!("refused: {reason}\nCheck the release, the file and its bundle before installing. Do not trust values from a refused bundle."));
-            1
+            say(2, &format!(": REFUSED: {reason}"));
+            REFUSED
         }
         Err(Failure::Io(reason)) => {
-            say(2, &reason);
-            2
+            say(2, &format!(": no verdict: {reason}"));
+            NO_VERDICT
         }
     }
 }
 
-fn options(args: &mut Args) -> Option<(OsString, OsString, OsString, Policy)>
+/// `None` unless the only argument is a question about the program.
+fn about_itself(arguments: &mut Args) -> Option<&'static str>
+    ensures { result ≢ None → specs.IsQuestion arguments.old }
+{
+    let _program = arguments.next_bytes()?;
+    let question = arguments.next_bytes()?;
+    if arguments.next_bytes().is_some() {
+        return None;
+    }
+    if question == b"--version" {
+        return Some(" 0.1.0");
+    }
+    if question == b"--help" {
+        return Some(HELP);
+    }
+    None
+}
+
+fn options(args: &mut Args) -> Result<(OsString, OsString, OsString, Policy), String>
     ensures {
-        (a b r : _) (p : _) → result ≡ Some (a, b, r, p) →
+        (a b r : _) (p : _) → result ≡ Ok (a, b, r, p) →
         (specs.paths_in args.old ≡ record { artifact = a; bundle = b; root = r })
         × specs.IsPath a × specs.IsPath b × specs.IsPath r × (specs.policy_in args.old ≡ p)
     }
 {
-    let _program = args.next_bytes()?;
-    if args.next_bytes()? != b"verify" {
-        return None;
+    let (Some(_program), Some(verb), Some(file)) = (args.next_bytes(), args.next_bytes(), args.next_bytes()) else {
+        return Err(String::from("use it as: attested verify FILE --bundle BUNDLE --repo OWNER/NAME --tag TAG"));
+    };
+    if verb != b"verify" {
+        let found = show(verb);
+        return Err(format!("the first word is verify, and not '{found}'"));
     }
-    let artifact = path(args.next_bytes()?)?;
+    if file.starts_with(b"--") {
+        return Err(String::from("FILE comes first: attested verify FILE --bundle BUNDLE .."));
+    }
+    let Some(artifact) = path(file) else {
+        return Err(String::from("FILE is empty or too long for a path"));
+    };
     let (bundle, root, policy) = flags(args)?;
-    Some((artifact, bundle, root, policy))
+    Ok((artifact, bundle, root, policy))
 }
 
-fn flags(cursor: &mut Args) -> Option<(OsString, OsString, Policy)>
+fn flags(cursor: &mut Args) -> Result<(OsString, OsString, Policy), String>
     ensures {
-        (b r : _) (p : _) → result ≡ Some (b, r, p) →
+        (b r : _) (p : _) → result ≡ Ok (b, r, p) →
         specs.IsPath b × specs.IsPath r × ((specs.options cursor.old).bundle ≡ Some b)
         × ((specs.options cursor.old).root ≡ r) × ((specs.options cursor.old).policy ≡ p)
     }
@@ -77,9 +137,11 @@ fn flags(cursor: &mut Args) -> Option<(OsString, OsString, Policy)>
     let mut branch = None;
     let mut commit = None;
     'pairs: while let Some(flag) = cursor.next_bytes() {
-        let value = cursor.next_bytes()?;
+        let Some(value) = cursor.next_bytes() else {
+            return Err(wrong(flag, b""));
+        };
         if value.starts_with(b"--") || flag.len() > 10 {
-            return None;
+            return Err(wrong(flag, b""));
         }
         if flag == b"--bundle" && bundle.is_none() {
             bundle = Some(value.to_vec());
@@ -90,7 +152,7 @@ fn flags(cursor: &mut Args) -> Option<(OsString, OsString, Policy)>
             continue;
         }
         if !review::visible(value) {
-            return None;
+            return Err(wrong(flag, b""));
         }
         if flag == b"--repo" && repo.is_none() && repository(value) {
             repo = Some(value.to_vec());
@@ -100,25 +162,130 @@ fn flags(cursor: &mut Args) -> Option<(OsString, OsString, Policy)>
             repository_id = Some(value.to_vec());
             continue;
         }
-        if flag == b"--workflow" && workflow.is_none() && value.starts_with(b".github/workflows/")
-                && value.len() > b".github/workflows/".len() && !value.contains(&b'@') {
-            workflow = Some(value.to_vec());
+        if flag == b"--workflow" && workflow.is_none() && is_workflow(value) {
+            workflow = Some(workflow_path(value));
             continue;
         }
-        if flag == b"--ref" && branch.is_none() && value.starts_with(b"refs/") && value.len() > 5 {
-            branch = Some(value.to_vec());
+        if flag == b"--tag" && branch.is_none() && !value.starts_with(b"refs/") {
+            branch = Some(tag(value));
+            continue;
+        }
+        if flag == b"--ref" && branch.is_none() && (value == b"any" || value.starts_with(b"refs/")) {
+            branch = Some(read_ref(value));
             continue;
         }
         if flag == b"--commit" && commit.is_none() && review::sha(value) {
             commit = Some(value.to_vec());
             continue;
         }
-        return None;
+        return Err(wrong(flag, value));
     }
 
-    let root = root.unwrap_or(copy_bytes(b"/etc/attested/trusted_root.json"));
-    let policy = Policy { repo: repo?, repository_id, workflow, branch, commit };
-    Some((path(&bundle?)?, path(&root)?, policy))
+    let Some(repo) = repo else {
+        return Err(String::from("which project? Say --repo OWNER/NAME"));
+    };
+    let Some(branch) = branch else {
+        return Err(String::from("which version? Say --tag TAG, since an old release with a hole is genuine too. If the project builds its releases from a branch, say --ref refs/heads/main. If any version will do, say --ref any"));
+    };
+    let Some(bundle) = bundle else {
+        let name = show(&repo);
+        return Err(format!("--bundle is missing. Make it on a computer with a network: gh attestation download FILE --repo {name}"));
+    };
+    let root = root.unwrap_or(copy_bytes(b"/etc/attested/trusted_root.jsonl"));
+    let policy = Policy { repo, repository_id, workflow, branch, commit };
+    let (Some(bundle), Some(root)) = (path(&bundle), path(&root)) else {
+        return Err(String::from("--bundle or --root is empty or too long for a path"));
+    };
+    Ok((bundle, root, policy))
+}
+
+/// What is wrong with an option that `flags` didn't take. An empty value stands for none.
+fn wrong(flag: &[u8], value: &[u8]) -> String {
+    let name = show(flag);
+    let text = show(value);
+    if !flag.starts_with(b"--") {
+        return format!("what is '{name}'? Behind FILE come only options, each with one value. If a * stands for several files, name one");
+    }
+    let takes = if flag == b"--bundle" || flag == b"--root" {
+        "a file"
+    } else if flag == b"--repo" {
+        "OWNER/NAME"
+    } else if flag == b"--repo-id" {
+        "a number"
+    } else if flag == b"--workflow" {
+        "a file name such as release.yml, or .github/workflows/release.yml"
+    } else if flag == b"--tag" {
+        "the tag alone, such as v1.2.3"
+    } else if flag == b"--ref" {
+        "refs/heads/main, refs/tags/v1.2.3 or the word any. For a tag there is --tag"
+    } else if flag == b"--commit" {
+        "all 40 digits of a commit, in small letters"
+    } else {
+        return format!("there is no option {name}");
+    };
+    if value.is_empty() {
+        return format!("{name} takes {takes}");
+    }
+    if flag == b"--tag" || flag == b"--ref" {
+        return format!("{name} takes {takes}, and not '{text}'. One of --tag and --ref is enough");
+    }
+    format!("{name} takes {takes}, once, and not '{text}'")
+}
+
+fn tag(name: &[u8]) -> Wanted
+    ensures { result ≡ specs.tagged name.now }
+{
+    let mut whole = b"refs/tags/".to_vec();
+    whole.extend_from_slice(name);
+    Wanted::Exactly(whole)
+}
+
+fn read_ref(value: &[u8]) -> Wanted
+    ensures { result ≡ specs.read_ref value.now }
+{
+    if same_text(value, b"any") {
+        return Wanted::Any;
+    }
+    Wanted::Exactly(value.to_vec())
+}
+
+fn same_text(a: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ specs.same_flag a.now b.now }
+{
+    let ([x, xs @ ..], [y, ys @ ..]) = (a, b) else {
+        return a.is_empty() && b.is_empty();
+    };
+    *x == *y && same_text(xs, ys)
+}
+
+fn is_workflow(value: &[u8]) -> bool {
+    if value.contains(&b'@') {
+        return false;
+    }
+    if !has_slash(value) {
+        return value.ends_with(b".yml") || value.ends_with(b".yaml");
+    }
+    value.starts_with(b".github/workflows/") && value.len() > b".github/workflows/".len()
+}
+
+fn has_slash(value: &[u8]) -> bool
+    ensures { result ≡ specs.has_slash value.now }
+{
+    let [x, rest @ ..] = value else {
+        return false;
+    };
+    *x == b'/' || has_slash(rest)
+}
+
+fn workflow_path(name: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.workflow_path name.now }
+{
+    if has_slash(name) {
+        return name.to_vec();
+    }
+    let mut whole = b".github/workflows/".to_vec();
+    whole.extend_from_slice(name);
+    whole
 }
 
 fn copy_bytes(text: &[u8]) -> Vec<u8>
@@ -194,49 +361,73 @@ fn judge(artifact: OsString, bundle: OsString, root: OsString, policy: &Policy) 
     ensures io { result ≡ Ok 0 → specs.WasSaid paths policy.now this-call.ends }
 {
     let Ok(mut artifact) = File::open(artifact) else {
-        return Err(Failure::Io(String::from("cannot open artifact")));
+        return Err(Failure::Io(String::from("can't open FILE")));
     };
-    let mut oversized = false;
-    let Some(artifact_bytes) = read_to_end(&mut artifact, ARTIFACT, &mut oversized) else {
-        return Err(Failure::Io(String::from(if oversized {
-            "artifact exceeds 134217728 bytes"
-        } else {
-            "cannot read artifact to the end"
-        })));
+    let Some(digest) = hash_to_end(&mut artifact) else {
+        return Err(Failure::Io(String::from("can't read FILE to its end")));
     };
 
+    let mut oversized = false;
     let Ok(mut bundle) = File::open(bundle) else {
-        return Err(Failure::Io(String::from("cannot open --bundle")));
+        return Err(Failure::Io(String::from("can't open the --bundle file")));
     };
     let Some(bundle_bytes) = read_to_end(&mut bundle, JSON, &mut oversized) else {
         return Err(Failure::Io(String::from(if oversized {
-            "bundle exceeds 1048576 bytes"
+            "the --bundle file has over 1 MiB"
         } else {
-            "cannot read bundle to the end"
+            "can't read the --bundle file to its end"
         })));
     };
 
     let Ok(mut root) = File::open(root) else {
-        return Err(Failure::Io(String::from("cannot open trusted root, use --root or install /etc/attested/trusted_root.json")));
+        return Err(Failure::Io(String::from("can't open the root file. Make one on a computer with a network: gh attestation trusted-root > trusted_root.jsonl, and name it with --root")));
     };
     let Some(root_bytes) = read_to_end(&mut root, JSON, &mut oversized) else {
         return Err(Failure::Io(String::from(if oversized {
-            "root exceeds 1048576 bytes"
+            "the root file has over 1 MiB"
         } else {
-            "cannot read root to the end"
+            "can't read the root file to its end"
         })));
     };
+    let written = date_of(&mut root);
 
     let mut output = io::stdout_session();
-    let checked = match verify(&artifact_bytes, &bundle_bytes, &root_bytes, policy) {
+    let checked = match verify(&digest, &bundle_bytes, &root_bytes, policy) {
         Ok(v) => v,
         Err(reason) => return Err(Failure::Refused(reason)),
     };
-    let mut line = review::verdict(&checked);
+    if let Some(warning) = age(written, review::signed_at(&checked)) {
+        say(2, &warning);
+    }
+    let mut line = review::verdict(policy, &checked);
     line.push(b'\n');
     match output.write(&line) {
         Ok(count) if count == line.len() => Ok(0),
-        _ => Err(Failure::Io(String::from("cannot write the complete verdict"))),
+        _ => Err(Failure::Io(String::from("can't write the whole verdict"))),
+    }
+}
+
+/// The SHA-256 of all bytes of the file.
+fn hash_to_end(file: &mut File) -> Option<[u8; 32]>
+    ghost paths: { specs.Paths }
+    ghost path: { List ℕ }
+    requires claim { specs.IsClaim paths File-ghosts.allows }
+    requires opened { specs.HasRead path file.old.descriptor file.old.session.calls [] }
+    ensures {
+        (digest : _) → result ≡ Some digest
+        → (bytes : List ℕ) × specs.Finished path bytes file.old.session file.new.session × (digest ≡ sha256 bytes)
+    }
+{
+    let mut parts = hashing::start();
+    let mut block = [0; BLOCK];
+    'blocks: loop {
+        let Ok(count) = file.read(&mut block) else {
+            return None;
+        };
+        if count == 0 {
+            return Some(hashing::finish(&parts));
+        }
+        parts = hashing::add(parts, block.split_at(count).0)?;
     }
 }
 
@@ -264,12 +455,39 @@ fn read_to_end(file: &mut File, limit: usize, oversized: &mut bool) -> Option<Ve
     }
 }
 
-/// Writes one line that begins with the program's name, so that it never looks like a verdict. `false` if not all was written.
+/// When the file was last written, in seconds after 1970. A copy can have a newer date than its content, and never an older one.
+fn date_of(file: &mut File) -> Option<u64>
+    ghost paths: { specs.Paths }
+    requires claim { specs.IsClaim paths File-ghosts.allows }
+{
+    let Ok(status) = Logged::metadata(file) else {
+        return None;
+    };
+    let Ok(time) = status.modified() else {
+        return None;
+    };
+    let Ok(since) = time.duration_since(SystemTime::UNIX_EPOCH) else {
+        return None;
+    };
+    Some(since.as_secs())
+}
+
+/// What to say of a root file that is much older than the signature. The program has no clock to ask: a program with a claim
+/// about its calls can't read one in this version of Rattle.
+fn age(written: Option<u64>, signed: u64) -> Option<String> {
+    let days = signed.saturating_sub(written?) / DAY;
+    if days < OLD {
+        return None;
+    }
+    Some(format!(": warning: the root file was last written {days} days before this file was signed. If Sigstore has withdrawn a key since then, it still counts here. Make a new root file: gh attestation trusted-root > FILE"))
+}
+
+/// Writes a line that begins with the program's name, so that it never looks like a verdict. `false` if not all was written.
 fn say(file: u32, text: &str) -> bool
-    requires plain { file ≡ 2 }
+    requires plain { (file ≡ 1) ⊎ (file ≡ 2) }
     always io { (paths : specs.Paths) → Kept (specs.Judging paths) io.log }
 {
-    let mut line = b"attested: ".to_vec();
+    let mut line = b"attested".to_vec();
     line.extend_from_slice(text.as_bytes());
     line.push(b'\n');
     matches!(io::write(file, &line), Ok(count) if count == line.len())

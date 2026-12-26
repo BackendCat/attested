@@ -13,9 +13,10 @@ from Rattle.std.specs.System.Env use Takes, bytes_of
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, IsWrite, MayDo, OpenFile
 from Rattle.std.specs.System.Io use bytes_read, count_of
 from Rattle.attested_cli.crate.needs use
-  flags-returns-goal, read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal, say-matches!write-always-goal
+  about_itself-returns-then-eq-2-goal, about_itself-returns-then-eq-goal, flags-returns-goal, read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal, say-matches!write-always-goal
 from Rattle.attested_cli.crate.proofs.Warning use may_write
-from Rattle.attested_cli.specs use system_root, defaulted, HasRead, IsNext, Judging, Paths, read_on, reads, says_else
+from Rattle.hashing.specs use Holds
+from Rattle.attested_cli.specs use system_root, asks_date, defaulted, help, own_name, HasRead, IsNext, Judging, Paths, read_on, reads, says_else, version
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use Session
 from RattleDescriptions.Io.Sessions use Log
@@ -25,7 +26,7 @@ from RattleOwnership.References use RefValue
 from RattleLanguage.Options use all
 from native.List use take
 from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -64,86 +65,157 @@ read_to_end-blocks-preserved generics ghosts known =
     (subst (HasRead ghosts.path known.blocks.file.descriptor _) (sym (more ∙ ap (λ b. known.blocks.bytes ++ b) block)) grown,
      so_far.1, so_far.2)
 
+pub hash_to_end-read-count-requires {𝓁} : needs.hash_to_end-read-count-requires-goal {𝓁}
+hash_to_end-read-count-requires generics ghosts known = record {
+  not_empty = omega only known.ranges-blocks.block-length;
+  allowed = always_may ghosts.paths generics.File-ghosts.allows known.requires.claim known.blocks.file.session _
+    λ _ _ is. reads _ _ _ is;
+}
+
+pub hash_to_end-blocks-preserved {𝓁} : needs.hash_to_end-blocks-preserved-goal {𝓁}
+hash_to_end-blocks-preserved generics ghosts known =
+  let (call, is, made, starts, answer) = known.read-count.ensures.reads in
+  let count = known.in-Ok.field-0 in
+  let gave : call.result ≡ pos count = was_ok (λ n. n) call.result answer known.in-Ok.is in
+  let is_count : count_of call ≡ count = λ i. count_of (record call { result = gave i }) in
+  let is_read : IsRead known.blocks.file.descriptor 65536 call =
+    subst (λ size. IsRead known.blocks.file.descriptor size call) known.ranges-blocks.block-length is in
+  let block : known.split_at.result.0.now ≡ bytes_read call =
+    known.split_at.ensures.front ∙ ap (λ n. take n known.borrow-read.new) (sym is_count) ∙ starts in
+  let (bytes, has_read, same_id, same_run, holds) = known.blocks.invariant in
+  let grown = read_on _ _ call 65535 count has_read is_read gave in
+  let hashed = known.add-parts.ensures.value bytes _ holds known.in_ok-parts.is in
+  let whole : Holds known.in_ok-parts.field-0 (bytes ++ bytes_read call) =
+    subst (λ part. Holds known.in_ok-parts.field-0 (bytes ++ part)) block hashed in
+  subst (λ (file : OpenFile). (read : List ℕ) × HasRead ghosts.path file.descriptor file.session.calls read
+      × (file.session.id ≡ known.args.file.old.session.id) × (file.session.run ≡ known.args.file.old.session.run)
+      × Holds known.in_ok-parts.field-0 read) made.is
+    (bytes ++ bytes_read call, grown, same_id, same_run, whole)
+
+pub date_of-metadata-status-requires {𝓁} : needs.date_of-metadata-status-requires-goal {𝓁}
+date_of-metadata-status-requires generics ghosts known =
+  always_may ghosts.paths generics.File-ghosts.allows known.requires.claim known.args.file.old.session _ λ _ _ is. asks_date _ _ is
+
 pub say-matches!write-always {𝓁} : say-matches!write-always-goal {𝓁}
 say-matches!write-always known step own paths =
-  may_write (Judging paths) known.args.file _ known.io.old (inr known.requires.plain.plain) tt
+  let is_line : known.matches!deref.result.now ≡ own_name ++ known.args.text.now ++ [ 10 ] =
+    grind only (with_lists, append_assoc, known.matches!deref.ensures.value, known.push.ensures.value,
+      known.extend_from_slice.ensures.value, known.as_bytes.ensures.same, known.to_vec-line.ensures.value) in
+  may_write (Judging paths) known.args.file _ known.io.old known.requires.plain.plain tt
     (λ _ call is earlier.
-      (earlier, says_else _ (subst (λ fd. IsWrite fd known.matches!deref.result.now call) known.requires.plain.plain is)))
+      (earlier, says_else known.args.file (known.args.text.now ++ [ 10 ]) known.requires.plain.plain
+        (subst (λ line. IsWrite known.args.file line call) is_line is)))
     step own
+
+-- ---- `--version` and `--help`
+
+is_none : {A : Type 0} (left : Option A) → false ≡ elim left [ Some _ ↦ true | None ↦ false ] → left ≡ None
+is_none None _ = refl
+is_none (Some _) is = absurd (cc only is)
+
+two_arguments : {all one two three : List (List ℕ)} {a b c : Option (RefValue (List ℕ))} (first second : RefValue (List ℕ))
+  → Takes all (bytes_of a) one → a ≡ Some first → Takes one (bytes_of b) two → b ≡ Some second → Takes two (bytes_of c) three
+  → c ≡ None → all ≡ [ first.now, second.now ]
+two_arguments {all} {one} {two} {three} first second takes_a is_a takes_b is_b takes_c is_c =
+  let front : all ≡ first.now ∷ one = subst (λ taken. Takes all (bytes_of taken) one) is_a takes_a in
+  let middle : one ≡ second.now ∷ two = subst (λ taken. Takes one (bytes_of taken) two) is_b takes_b in
+  let back : (two ≡ []) × (three ≡ []) = subst (λ taken. Takes two (bytes_of taken) three) is_c takes_c in
+  rw (front, middle, back.0) refl
+
+pub about_itself-returns-then-eq {𝓁} : about_itself-returns-then-eq-goal {𝓁}
+about_itself-returns-then-eq known _ =
+  let is_version : known.in_ok-question.field-0.now ≡ version = grind (with_lists, known.eq.ensures.value, known.if-eq.is) in
+  (known.in_ok-_program.field-0.now, inl (
+    two_arguments known.in_ok-_program.field-0 known.in_ok-question.field-0 known.next_bytes-_program.ensures.value
+      known.in_ok-_program.is known.next_bytes-question.ensures.value known.in_ok-question.is known.next_bytes.ensures.value
+      (is_none _ (sym known.if-is_some.is ∙ known.is_some.ensures.value)) ∙ ap (λ question. [ known.in_ok-_program.field-0.now, question ]) is_version))
+
+pub about_itself-returns-then-eq-2 {𝓁} : about_itself-returns-then-eq-2-goal {𝓁}
+about_itself-returns-then-eq-2 known _ =
+  let is_help : known.in_ok-question.field-0.now ≡ help = grind (with_lists, known.eq-2.ensures.value, known.if-eq-2.is) in
+  (known.in_ok-_program.field-0.now, inr (
+    two_arguments known.in_ok-_program.field-0 known.in_ok-question.field-0 known.next_bytes-_program.ensures.value
+      known.in_ok-_program.is known.next_bytes-question.ensures.value known.in_ok-question.is known.next_bytes.ensures.value
+      (is_none _ (sym known.if-is_some.is ∙ known.is_some.ensures.value)) ∙ ap (λ question. [ known.in_ok-_program.field-0.now, question ]) is_help))
+
+-- ---- The options
 
 pub flags-returns {𝓁} : flags-returns-goal {𝓁}
 flags-returns known b r p accepted =
   let done : known.pairs.cursor ≡ [] = grind (known.next_bytes.ensures.value, known.in-None.is) in
   let final = rw done at known.pairs.invariant in
-  let bundle = known.path.ensures.value _ known.in_ok-path.is in
-  let root = known.path-2.ensures.value _ known.in_ok-path-2.is in
+  let bundle = known.path.ensures.value _ known.in-Some-2.is in
+  let root = known.path-2.ensures.value _ known.in-Some-3.is in
   let fallback : known.copy_bytes.result ≡ system_root = known.copy_bytes.ensures.value in
   let selected : known.unwrap_or-root.result ≡ defaulted known.pairs.root system_root =
     grind only (known.unwrap_or-root.ensures.chooses, fallback) in
-  let found : known.in_ok-path-2.field-0 ≡ defaulted known.pairs.root system_root =
-    grind only (with_lists, root.1, known.deref-2.ensures.value, selected) in
-  rw (sym final, known.in_ok-repo.is, known.in_ok-bundle.is)
-    (grind only (with_lists, accepted, bundle, root.0, known.deref.ensures.value, found))
+  let found : known.in-Some-3.field-0 ≡ defaulted known.pairs.root system_root =
+    grind only (with_lists, root.1, known.deref-3.ensures.value, selected) in
+  rw (sym final, known.in-Some-repo.is, known.in-Some-bundle.is, known.in-Some-branch.is)
+    (grind only (with_lists, accepted, bundle, root.0, known.deref-2.ensures.value, found))
 
 pub flags-pairs-preserved {𝓁} : needs.flags-pairs-preserved-goal {𝓁}
 flags-pairs-preserved known =
-  let copied : known.to_vec.result ≡ known.in_ok-value.field-0.now =
+  let value : known.to_vec.result ≡ known.in-Some-next_bytes.field-0.now =
     grind only (with_lists, known.to_vec.ensures.value) in
   let step : known.pairs.cursor ≡ [ 45, 45, 98, 117, 110, 100, 108, 101 ] ∷ known.to_vec.result ∷ known.borrow-next_bytes-in-Some.new =
-    grind only (with_lists, known.eq.ensures.value, known.if-eq.is, copied,
-      known.next_bytes.ensures.value, known.in-Some.is, known.next_bytes-value.ensures.value, known.in_ok-value.is) in
+    grind only (with_lists, known.eq.ensures.value, known.if-eq.is, value, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
   rw step at known.pairs.invariant
 
 pub flags-pairs-preserved-2 {𝓁} : needs.flags-pairs-preserved-2-goal {𝓁}
 flags-pairs-preserved-2 known =
-  let copied : known.to_vec-then-is_none.result ≡ known.in_ok-value.field-0.now =
+  let value : known.to_vec-then-is_none.result ≡ known.in-Some-next_bytes.field-0.now =
     grind only (with_lists, known.to_vec-then-is_none.ensures.value) in
   let step : known.pairs.cursor ≡ [ 45, 45, 114, 111, 111, 116 ] ∷ known.to_vec-then-is_none.result ∷ known.borrow-next_bytes-in-Some.new =
-    grind only (with_lists, known.eq-in-Some.ensures.value, known.if-eq-in-Some.is, copied,
-      known.next_bytes.ensures.value, known.in-Some.is, known.next_bytes-value.ensures.value, known.in_ok-value.is) in
+    grind only (with_lists, known.eq-in-Some.ensures.value, known.if-eq-in-Some.is, value, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
   rw step at known.pairs.invariant
 
 pub flags-pairs-preserved-3 {𝓁} : needs.flags-pairs-preserved-3-goal {𝓁}
 flags-pairs-preserved-3 known =
-  let copied : known.to_vec-then-repository.result ≡ known.in_ok-value.field-0.now =
+  let value : known.to_vec-then-repository.result ≡ known.in-Some-next_bytes.field-0.now =
     grind only (with_lists, known.to_vec-then-repository.ensures.value) in
   let step : known.pairs.cursor ≡ [ 45, 45, 114, 101, 112, 111 ] ∷ known.to_vec-then-repository.result ∷ known.borrow-next_bytes-in-Some.new =
-    grind only (with_lists, known.eq-in-Some-2.ensures.value, known.if-eq-in-Some-2.is, copied,
-      known.next_bytes.ensures.value, known.in-Some.is, known.next_bytes-value.ensures.value, known.in_ok-value.is) in
+    grind only (with_lists, known.eq-in-Some-2.ensures.value, known.if-eq-in-Some-2.is, value, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
   rw step at known.pairs.invariant
 
 pub flags-pairs-preserved-4 {𝓁} : needs.flags-pairs-preserved-4-goal {𝓁}
 flags-pairs-preserved-4 known =
-  let copied : known.to_vec-then-decimal.result ≡ known.in_ok-value.field-0.now =
+  let value : known.to_vec-then-decimal.result ≡ known.in-Some-next_bytes.field-0.now =
     grind only (with_lists, known.to_vec-then-decimal.ensures.value) in
   let step : known.pairs.cursor ≡ [ 45, 45, 114, 101, 112, 111, 45, 105, 100 ] ∷ known.to_vec-then-decimal.result ∷ known.borrow-next_bytes-in-Some.new =
-    grind only (with_lists, known.eq-in-Some-3.ensures.value, known.if-eq-in-Some-3.is, copied,
-      known.next_bytes.ensures.value, known.in-Some.is, known.next_bytes-value.ensures.value, known.in_ok-value.is) in
+    grind only (with_lists, known.eq-in-Some-3.ensures.value, known.if-eq-in-Some-3.is, value, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
   rw step at known.pairs.invariant
 
 pub flags-pairs-preserved-5 {𝓁} : needs.flags-pairs-preserved-5-goal {𝓁}
 flags-pairs-preserved-5 known =
-  let copied : known.to_vec-then-not-contains.result ≡ known.in_ok-value.field-0.now =
-    grind only (with_lists, known.to_vec-then-not-contains.ensures.value) in
-  let step : known.pairs.cursor ≡ [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ] ∷ known.to_vec-then-not-contains.result ∷ known.borrow-next_bytes-in-Some.new =
-    grind only (with_lists, known.eq-in-Some-4.ensures.value, known.if-eq-in-Some-4.is, copied,
-      known.next_bytes.ensures.value, known.in-Some.is, known.next_bytes-value.ensures.value, known.in_ok-value.is) in
-  rw step at known.pairs.invariant
+  let step : known.pairs.cursor ≡ [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ] ∷ known.in-Some-next_bytes.field-0.now ∷ known.borrow-next_bytes-in-Some.new =
+    grind only (with_lists, known.eq-in-Some-4.ensures.value, known.if-eq-in-Some-4.is, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
+  rw (step, sym known.workflow_path.ensures.value) at known.pairs.invariant
 
 pub flags-pairs-preserved-6 {𝓁} : needs.flags-pairs-preserved-6-goal {𝓁}
 flags-pairs-preserved-6 known =
-  let copied : known.to_vec-then-len-gt5.result ≡ known.in_ok-value.field-0.now =
-    grind only (with_lists, known.to_vec-then-len-gt5.ensures.value) in
-  let step : known.pairs.cursor ≡ [ 45, 45, 114, 101, 102 ] ∷ known.to_vec-then-len-gt5.result ∷ known.borrow-next_bytes-in-Some.new =
-    grind only (with_lists, known.eq-in-Some-5.ensures.value, known.if-eq-in-Some-5.is, copied,
-      known.next_bytes.ensures.value, known.in-Some.is, known.next_bytes-value.ensures.value, known.in_ok-value.is) in
-  rw step at known.pairs.invariant
+  let step : known.pairs.cursor ≡ [ 45, 45, 116, 97, 103 ] ∷ known.in-Some-next_bytes.field-0.now ∷ known.borrow-next_bytes-in-Some.new =
+    grind only (with_lists, known.eq-in-Some-5.ensures.value, known.if-eq-in-Some-5.is, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
+  rw (step, sym known.tag.ensures.value) at known.pairs.invariant
 
 pub flags-pairs-preserved-7 {𝓁} : needs.flags-pairs-preserved-7-goal {𝓁}
 flags-pairs-preserved-7 known =
-  let copied : known.to_vec-then-sha.result ≡ known.in_ok-value.field-0.now =
+  let step : known.pairs.cursor ≡ [ 45, 45, 114, 101, 102 ] ∷ known.in-Some-next_bytes.field-0.now ∷ known.borrow-next_bytes-in-Some.new =
+    grind only (with_lists, known.eq-in-Some-6.ensures.value, known.if-eq-in-Some-6.is, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
+  rw (step, sym known.read_ref.ensures.value) at known.pairs.invariant
+
+pub flags-pairs-preserved-8 {𝓁} : needs.flags-pairs-preserved-8-goal {𝓁}
+flags-pairs-preserved-8 known =
+  let value : known.to_vec-then-sha.result ≡ known.in-Some-next_bytes.field-0.now =
     grind only (with_lists, known.to_vec-then-sha.ensures.value) in
   let step : known.pairs.cursor ≡ [ 45, 45, 99, 111, 109, 109, 105, 116 ] ∷ known.to_vec-then-sha.result ∷ known.borrow-next_bytes-in-Some.new =
-    grind only (with_lists, known.eq-in-Some-6.ensures.value, known.if-eq-in-Some-6.is, copied,
-      known.next_bytes.ensures.value, known.in-Some.is, known.next_bytes-value.ensures.value, known.in_ok-value.is) in
+    grind only (with_lists, known.eq-in-Some-7.ensures.value, known.if-eq-in-Some-7.is, value, known.next_bytes.ensures.value,
+      known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
   rw step at known.pairs.invariant

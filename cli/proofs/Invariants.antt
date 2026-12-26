@@ -4,7 +4,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
 from Rattle.std.specs.Lemmas.Fs use ghost_for
-from Rattle.attested_cli.crate.given use flags-given, is_path-given, judge-given, judge_files-given, read_to_end-given
+from Rattle.attested_cli.crate.given use flags-given, hash_to_end-given, is_path-given, judge-given, judge_files-given, read_to_end-given
+from Rattle.hashing.specs use Holds
 from Rattle.attested_cli.specs use HasRead, Judging, scan, options
 from RattleLanguage.Options use all
 from native.Bool use ltb
@@ -26,11 +27,21 @@ read_to_end _ ghosts = record {
     × (now.file.old.session.run ≡ now.args.file.old.session.run);
 }
 
+abbrev pub hash_to_end {𝓁} : (file : _) (ghosts : _) → hash_to_end-given {𝓁, _} file ghosts
+hash_to_end _ ghosts = record {
+  blocks = λ now.
+    (bytes : List ℕ) × HasRead ghosts.path now.file.old.descriptor now.file.old.session.calls bytes
+    × (now.file.old.session.id ≡ now.args.file.old.session.id)
+    × (now.file.old.session.run ≡ now.args.file.old.session.run)
+    × Holds now.parts bytes;
+}
+
 abbrev pub judge {𝓁} : (ghosts : _) → judge-given {𝓁} ghosts
 judge ghosts = record {
   File-ghosts = record { allows = ghost_for (Judging ghosts.paths) };
   StdoutSession-ghosts = record { allows = ghost_for (Judging ghosts.paths) };
-  read_to_end-artifact_bytes-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.artifact };
+  date_of-written-ghosts = λ _. record { paths = ghosts.paths };
+  hash_to_end-digest-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.artifact };
   read_to_end-root_bytes-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.root };
   read_to_end-bundle_bytes-ghosts = λ _. record { paths = ghosts.paths; path = ghosts.paths.bundle };
 }

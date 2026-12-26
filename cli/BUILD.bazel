@@ -3,6 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 rattle_binary(
     name = "attested_cli",
     deps = [
+        "//hashing",
         "//review",
         "@passhash//hashing/sha256",
         "@rattle//library/std",
