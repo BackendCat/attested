@@ -1,0 +1,116 @@
+//! Canonical Rekor v1 bodies. Write the fields that the log commits to.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.matrix_encoding.specs use padding };
+
+fn pad(text: &[u8]) -> Vec<u8>
+    ensures { result ≡ padding text.now }
+{
+    match text.len() % 4 {
+        2 => vec![61, 61],
+        3 => vec![61],
+        _ => Vec::new(),
+    }
+}
+
+pub fn base64(b: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.base64 b.now }
+{
+    let mut out = matrix_encoding::to_base64(b).into_bytes();
+    let suffix = pad(&out);
+    out.extend_from_slice(&suffix);
+    out
+}
+
+fn nibble(n: u8) -> u8
+    requires { n < 16 }
+    ensures { result ≡ specs.nibble n }
+{
+    if n < 10 { 48 + n } else { 87 + n }
+}
+
+pub fn hex(hash: &[u8]) -> Vec<u8>
+    requires { length hash.now ≤ 32 }
+    ensures { result ≡ specs.hex hash.now }
+{
+    let [x, rest @ ..] = hash else {
+        return Vec::new();
+    };
+    let mut out = vec![nibble(*x / 16), nibble(*x % 16)];
+    out.extend_from_slice(&hex(rest));
+    out
+}
+
+fn terminated(b: &[u8]) -> Vec<u8>
+    ensures { result ≡ b.now ++ [ 10 ] }
+{
+    let mut line = b.to_vec();
+    line.push(10);
+    line
+}
+
+fn lines(b: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.lines (length b.now) b.now }
+{
+    let mut rest = b;
+    let mut out = Vec::new();
+    let mut fuel = b.len();
+    while fuel > 0 {
+        if rest.len() <= 64 {
+            out.extend_from_slice(&terminated(rest));
+            return out;
+        }
+        let (line, after) = rest.split_at(64);
+        out.extend_from_slice(&terminated(line));
+        rest = after;
+        fuel -= 1;
+    }
+    out
+}
+
+pub fn join(first: &[u8], middle: &[u8], last: &[u8]) -> Vec<u8>
+    ensures { result ≡ first.now ++ middle.now ++ last.now }
+{
+    let mut out = first.to_vec();
+    out.extend_from_slice(middle);
+    out.extend_from_slice(last);
+    out
+}
+
+fn pem(cert: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.pem cert.now }
+{
+    let body = base64(cert);
+    join(b"-----BEGIN CERTIFICATE-----\n", &lines(&body), b"-----END CERTIFICATE-----\n")
+}
+
+/// The sole free digest is that of the original JSON envelope.
+pub fn dsse(envelope: &[u8; 32], payload: &[u8], sig: &[u8], cert: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.dsse envelope.now payload.now sig.now cert.now }
+{
+    let a = join(
+        b"{\"apiVersion\":\"0.0.1\",\"kind\":\"dsse\",\"spec\":{\"envelopeHash\":{\"algorithm\":\"sha256\",\"value\":\"",
+        &hex(envelope),
+        b"\"},\"payloadHash\":{\"algorithm\":\"sha256\",\"value\":\"",
+    );
+    let b = join(&a, &hex(&sha256::sha256(payload)), b"\"},\"signatures\":[{\"signature\":\"");
+    let c = join(&b, &base64(sig), b"\",\"verifier\":\"");
+    join(&c, &base64(&pem(cert)), b"\"}]}}")
+}
+
+pub fn hashedrekord(hash: &[u8; 32], sig: &[u8], cert: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.hashedrekord hash.now sig.now cert.now }
+{
+    let a = join(
+        b"{\"apiVersion\":\"0.0.1\",\"kind\":\"hashedrekord\",\"spec\":{\"data\":{\"hash\":{\"algorithm\":\"sha256\",\"value\":\"",
+        &hex(hash),
+        b"\"}},\"signature\":{\"content\":\"",
+    );
+    let b = join(&a, &base64(sig), b"\",\"publicKey\":{\"content\":\"");
+    join(&b, &base64(&pem(cert)), b"\"}}}}")
+}
+
+#[cfg(test)]
+mod tests;

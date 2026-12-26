@@ -1,0 +1,81 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌%◌, ◌/◌
+from native.Bool use eqb, leb, ltb
+from native.List use length, drop, take
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from Rattle.matrix_encoding.specs use to_base64, padding
+from Rattle.sha256.specs use sha256
+
+abbrev pub base64 : List ℕ → List ℕ
+base64 b = to_base64 b ++ padding (to_base64 b)
+
+abbrev pub nibble : ℕ → ℕ
+nibble n = cond (ltb n 10) (48 + n) (87 + n)
+
+abbrev pub hex : List ℕ → List ℕ
+hex [] = []
+hex (x ∷ xs) = [ nibble (x / 16), nibble (x % 16) ] ++ hex xs
+
+-- RFC 7468, lines of 64 characters with LF after each line.
+unfoldable pub lines : ℕ → List ℕ → List ℕ
+lines zero b = []
+lines (suc fuel) b = cond (leb (length b) 64) (b ++ [ 10 ])
+  (take 64 b ++ [ 10 ] ++ lines fuel (drop 64 b))
+
+-- -----BEGIN CERTIFICATE-----
+abbrev pub BEGIN : List ℕ
+BEGIN = [ 45, 45, 45, 45, 45, 66, 69, 71, 73, 78, 32, 67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69, 45, 45, 45, 45, 45, 10 ]
+
+-- -----END CERTIFICATE-----
+abbrev pub END : List ℕ
+END = [ 45, 45, 45, 45, 45, 69, 78, 68, 32, 67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69, 45, 45, 45, 45, 45, 10 ]
+
+-- {"apiVersion":"0.0.1","kind":"hashedrekord","spec":{"data":{"hash":{"algorithm":"sha256","value":"
+abbrev pub BLOB1 : List ℕ
+BLOB1 = [ 123, 34, 97, 112, 105, 86, 101, 114, 115, 105, 111, 110, 34, 58, 34, 48, 46, 48, 46, 49, 34, 44, 34, 107, 105, 110, 100, 34, 58, 34, 104, 97, 115, 104, 101, 100, 114, 101, 107, 111, 114, 100, 34, 44, 34, 115, 112, 101, 99, 34, 58, 123, 34, 100, 97, 116, 97, 34, 58, 123, 34, 104, 97, 115, 104, 34, 58, 123, 34, 97, 108, 103, 111, 114, 105, 116, 104, 109, 34, 58, 34, 115, 104, 97, 50, 53, 54, 34, 44, 34, 118, 97, 108, 117, 101, 34, 58, 34 ]
+
+-- "}},"signature":{"content":"
+abbrev pub BLOB2 : List ℕ
+BLOB2 = [ 34, 125, 125, 44, 34, 115, 105, 103, 110, 97, 116, 117, 114, 101, 34, 58, 123, 34, 99, 111, 110, 116, 101, 110, 116, 34, 58, 34 ]
+
+-- ","publicKey":{"content":"
+abbrev pub BLOB3 : List ℕ
+BLOB3 = [ 34, 44, 34, 112, 117, 98, 108, 105, 99, 75, 101, 121, 34, 58, 123, 34, 99, 111, 110, 116, 101, 110, 116, 34, 58, 34 ]
+
+-- "}}}}
+abbrev pub BLOB4 : List ℕ
+BLOB4 = [ 34, 125, 125, 125, 125 ]
+
+-- '{"apiVersion":"0.0.1","kind":"dsse","spec":{"envelopeHash":{"algorithm":"sha256","value":"'
+abbrev pub ENTRY1 : List ℕ
+ENTRY1 = [ 123, 34, 97, 112, 105, 86, 101, 114, 115, 105, 111, 110, 34, 58, 34, 48, 46, 48, 46, 49, 34, 44, 34, 107, 105, 110, 100, 34, 58, 34, 100, 115, 115, 101, 34, 44, 34, 115, 112, 101, 99, 34, 58, 123, 34, 101, 110, 118, 101, 108, 111, 112, 101, 72, 97, 115, 104, 34, 58, 123, 34, 97, 108, 103, 111, 114, 105, 116, 104, 109, 34, 58, 34, 115, 104, 97, 50, 53, 54, 34, 44, 34, 118, 97, 108, 117, 101, 34, 58, 34 ]
+
+-- '"},"payloadHash":{"algorithm":"sha256","value":"'
+abbrev pub ENTRY2 : List ℕ
+ENTRY2 = [ 34, 125, 44, 34, 112, 97, 121, 108, 111, 97, 100, 72, 97, 115, 104, 34, 58, 123, 34, 97, 108, 103, 111, 114, 105, 116, 104, 109, 34, 58, 34, 115, 104, 97, 50, 53, 54, 34, 44, 34, 118, 97, 108, 117, 101, 34, 58, 34 ]
+
+-- '"},"signatures":[{"signature":"'
+abbrev pub ENTRY3 : List ℕ
+ENTRY3 = [ 34, 125, 44, 34, 115, 105, 103, 110, 97, 116, 117, 114, 101, 115, 34, 58, 91, 123, 34, 115, 105, 103, 110, 97, 116, 117, 114, 101, 34, 58, 34 ]
+
+-- '","verifier":"'
+abbrev pub ENTRY4 : List ℕ
+ENTRY4 = [ 34, 44, 34, 118, 101, 114, 105, 102, 105, 101, 114, 34, 58, 34 ]
+
+-- '"}]}}'
+abbrev pub ENTRY5 : List ℕ
+ENTRY5 = [ 34, 125, 93, 125, 125 ]
+
+abbrev pub pem : List ℕ → List ℕ
+pem b = let text = base64 b in BEGIN ++ lines (length text) text ++ END
+
+-- Rekor dsse 0.0.1. The original JSON envelope is unavailable. Only
+-- its hash is supplied, while the payload hash is recomputed.
+abbrev pub dsse : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+dsse envelope payload sig cert =
+  ENTRY1 ++ hex envelope ++ ENTRY2 ++ hex (sha256 payload) ++ ENTRY3
+  ++ base64 sig ++ ENTRY4 ++ base64 (pem cert) ++ ENTRY5
+
+abbrev pub hashedrekord : List ℕ → List ℕ → List ℕ → List ℕ
+hashedrekord hash sig cert =
+  BLOB1 ++ hex hash ++ BLOB2 ++ base64 sig ++ BLOB3 ++ base64 (pem cert) ++ BLOB4

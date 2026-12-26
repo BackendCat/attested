@@ -1,0 +1,19 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.entry.crate.given use lines-given
+from Rattle.entry.specs use lines as wrap
+from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ
+from RattleOwnership.References use RefValue
+from std.List use List, ◌++◌
+from native.List use length
+
+abbrev pub hex-size : RefValue (List ℕ) → ℕ
+hex-size hash = length hash.now
+
+abbrev pub lines {𝓁} : lines-given {𝓁, _}
+lines = record {
+  loop-fuel = λ now. now.out ++ wrap now.fuel now.rest.now ≡ wrap (length now.b.now) now.b.now;
+  loop-fuel-measure = λ now. now.fuel;
+}

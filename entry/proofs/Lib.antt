@@ -1,0 +1,25 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
+from native.Bool use leb
+from native.List use length, drop, take
+from std.Bool use cond
+from std.List use append-nil, append_assoc, List, [], ◌++◌, ◌∷◌
+from std.Path use refl, sym, ap, ◌≡◌
+from Rattle.entry.specs use lines
+
+pub empty : (b : List ℕ) → lines 0 b ≡ []
+unfolding lines
+empty b = refl
+
+pub next : (m : ℕ) (b : List ℕ) → 0 < m
+    → lines m b ≡ cond (leb (length b) 64) (b ++ [ 10 ])
+        (take 64 b ++ [ 10 ] ++ lines (m - 1) (drop 64 b))
+unfolding lines
+next zero b h = absurd (omega h)
+next (suc m) b _ = ap (λ t. cond (leb (length b) 64) (b ++ [ 10 ])
+  (take 64 b ++ [ 10 ] ++ lines t (drop 64 b))) omega
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, empty, next, append-nil, append_assoc)
