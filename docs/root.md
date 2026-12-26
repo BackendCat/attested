@@ -23,7 +23,9 @@ This is the file from which Sigstore makes what gh fetches, and it was the same 
 connection, GitHub, and who can push to that repository. GitHub is trusted already, since it names the workflows. Still, one false answer is enough here to make
 every later check worthless. Where you can, make the file with gh once and copy it.
 
-The record needs no such care: whoever changes it gets a refusal. GitHub answers 60 such questions an hour without a login.
+You can fetch the record over an untrusted connection. A replacement still has to
+contain a signed statement for the file that meets your policy. Ask for the tag
+or commit you expect to prevent a different release from passing.
 
 ## A new one
 
@@ -45,9 +47,14 @@ Nothing in the file says how old it is. Between February 2023 and December 2026 
 | Sigstore withdrew a key because it was stolen | **The old file still trusts it.** Who has the key can make records for any project |
 | Sigstore opened a new tree of its log | New releases are refused by this version of the program, with any root file. The message says so |
 
-Against the third row there is only a new file. The program compares the date of the file with the time that the log signed. If the file was last written 90 days or
-more before that, a warning comes with the yes. It doesn't see a file that was copied without its date (`cp -p`, `scp -p` and `rsync -t` keep it), and it doesn't see that both
-are old. A rule that is easy to keep: fetch the root file together with each batch of downloads.
+Fetch a new root with each batch of downloads. After a successful check,
+`attested` compares the root file's last modification time with the time
+signed by the log. If at least 90 full days elapsed, it warns on standard
+error. Dates before 1970 count too. The exit status remains 0.
+
+This check uses no clock. It can miss an old root if the signature is also
+old, if the file system supplies no date or if copying reset the date.
+`cp -p`, `scp -p` and `rsync -t` preserve it.
 
 ## The two trees
 

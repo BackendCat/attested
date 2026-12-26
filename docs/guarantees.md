@@ -69,7 +69,7 @@ All of these are in one theorem, `IsAttested` in `parts/attested/specs`, about t
 | What gh refuses is refused here | tests: 76 releases, 79 made-up records, 2650 with one changed bit, 15 cases of sigstore-conformance | `releases.py`, `made.py`, `damaged.py`, `conformance.py` |
 | The reason names what differs, or the kind of record that this version can't check | tests | `cli.py`, `made.py` |
 | Each wrong call is told apart, with status 3 | tests | `cli.py` |
-| A root file that was last written 90 days or more before the signature brings a warning | tests | `cli.py` |
+| After a successful check, a root modification time at least 90 full days before the signed log time triggers a warning, even for dates before 1970. | tests | `cli.py`, `made.py` |
 
 **Leave the computer alone**
 
@@ -83,8 +83,8 @@ All of these are in one theorem, `IsAttested` in `parts/attested/specs`, about t
 
 | Promise | Held by | Where |
 |---|---|---|
-| `attested-batch verify` checks each named file offline with the same required policy and stops at the first failure. Fetch leaves existing records alone. | tests | `tests/batch.py`, `tests/refused/batch.py` |
-| Several records in one file: a yes if one fits, whatever the order. One that is not supported doesn't spoil the others | tests | `cli.py`, `releases.py` |
+| Both batch commands reject repeated files, including aliases of `-`, before starting. Verification checks each file offline against the same policy and stops at the first failure. Fetch preserves existing records. | tests | `tests/batch.py`, `tests/refused/batch.py` |
+| Once the [bundle file](formats.md#records) parses, one matching record suffices in any order. | tests | `cli.py`, `releases.py` |
 | A name mismatch is reported only for a record whose signatures are good, so its text isn't made up by a stranger | tests | `made.py` |
 | An older version refuses what a later kind of record needs. It doesn't take it for something else | proof for the tree of the log; tests for the rest | `origin` in `review/specs`; `made.py` |
 
@@ -118,7 +118,9 @@ Allow about half an hour and 9 GB free in `TMPDIR` for a rebuild. This estimate 
 
 ## Using another release
 
-The [caller](first-use.md) pins v0.2.2. Within 0.x, public types, error cases
+The [caller](first-use.md) pins v0.2.2. If you import the bundled JSON
+reader directly, [update its name](library.md#use-attested-with-matrix-client)
+when moving to 0.2.2. Within 0.x, public types, error cases
 and proof imports may change between minor releases. Rebuild the caller
 and its proofs before upgrading. Check any file compatibility promises
 separately.

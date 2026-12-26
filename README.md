@@ -135,15 +135,20 @@ and full commit from your release policy. Use an explicit list if a missing file
 ./attested-batch verify OWNER/REPO trusted_root.jsonl v1 release.yml "$commit" linux.tar.gz wheels/*.whl
 ```
 
-Check the exit status of the **whole call** before installing anything. The Bash helper
-checks for missing files, repeated files (including links to the same file)
-and line breaks in paths before it starts. Each verification begins with
-a shell-quoted `Checking` line on both outputs. It stops at the first failure.
-Earlier files may have passed. It checks only the paths you
-supply. It does not compare names with signed names. Both calls need GNU coreutils. Fetch needs curl,
-requires room for a hard link and never replaces an existing record. Use a new directory
-for a retry. Verification makes no network calls. Tests cover the helper. The existing
-proofs cover the individual `attested verify` verdicts.
+Wait for the **whole call** to exit with status 0 before installing anything.
+Keep the staging directory unchanged during each call. Both commands check all
+listed downloads before the first request or verdict. They reject missing files,
+line breaks in paths and repeated files, including links to the same file.
+`-` names a file. Listing both `-` and `./-` gives status 3.
+
+Verification runs offline. It checks for each record in turn, prints a shell-quoted
+`Checking` line to both outputs before calling `attested` and stops at the first failure.
+Check file names separately. Tests cover the Bash helper. The proofs cover
+individual verdicts in the proved build.
+
+On Linux use Bash 4 or later and GNU coreutils. The Mac helper needs Python 3.
+Fetch also needs curl and room for a hard link. It leaves existing records alone.
+Use a new directory for a retry.
 
 ## In GitHub Actions
 
@@ -171,8 +176,8 @@ jobs:
           workflow: ci.yml
 ```
 
-The Action runs attested 0.2.1. Like 0.1.0, it streams one download and reads up to 1 MiB each for the record and the root file.
-Both versions can accept a file built for another processor by the same workflow at the same tag. Check the platform separately.
+The Action runs attested 0.2.1. It streams one download and reads up to 1 MiB each for the record and the root file.
+It can accept a file built for another processor by the same workflow at the same tag. Check the platform separately.
 For offline batches use the separate `attested-batch` command.
 
 The Action gets fresh [Sigstore keys](docs/root.md) with `gh attestation trusted-root` and puts the verdict in the job summary.
@@ -204,9 +209,10 @@ For several files, [check every signed name and digest with gh](docs/release-set
   holders that is built into gh.
 - The project, and everybody who can push a tag there.
 
-A root file works for years, and that is its risk: it doesn't learn that Sigstore withdrew a key. Make a new one with each batch of
-downloads. The program warns if the file was last written 90 days or more before the signature. It has no clock, so it can't tell an old file
-from today's date. [docs/root.md](docs/root.md) has the details, and a call for cron that can't destroy a good file.
+An old root file still trusts keys that Sigstore has withdrawn. Refresh it with
+each batch of downloads. After a successful check, `attested` warns if the
+root file was last written at least 90 full days before the signed log time.
+[Keep the root file current](docs/root.md) explains when this warning can miss an old copy.
 
 ## Guarantees
 
