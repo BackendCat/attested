@@ -24,12 +24,20 @@ const ROUND_CONSTANTS: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
+/// The hash of bytes that are in memory already.
+pub fn hash(message: &[u8]) -> [u8; 32]
+    ensures { result ≡ specs.sha256 message.now }
+{
+    sha256::sha256(message)
+}
+
 /// A message that comes in parts, hashed as far as its whole blocks go. `specs.Holds` says which message it is.
 #[derive(Drop)]
 pub struct Parts {
     state: [u32; 8],
     rest: Vec<u8>,
     count: usize,
+    ghost waits: { length rest ≡ count % 64 },
 }
 
 pub fn start() -> Parts
@@ -51,7 +59,6 @@ pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
 }
 
 pub fn finish(parts: &Parts) -> [u8; 32]
-    requires { (message : List ℕ) × specs.Holds parts.now message }
     ensures { (message : List ℕ) → specs.Holds parts.now message → result ≡ specs.sha256 message }
 {
     let mut state = parts.state;

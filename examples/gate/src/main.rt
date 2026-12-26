@@ -1,0 +1,37 @@
+//! What an updater can do before it installs a download: ask for the release that it wants, from the project that it knows.
+
+use hashing::hash;
+use review::{Policy, Wanted, verdict, verify};
+use std::fs;
+use std::process::ExitCode;
+
+/// The verdict, or why not to install.
+fn may_install(download: &[u8], bundle: &[u8], root: &[u8], version: &str) -> Result<String, String> {
+    let policy = Policy {
+        repo: b"BackendCat/vintage".to_vec(),
+        workflow: Some(b".github/workflows/release.yml".to_vec()),
+        branch: Wanted::Exactly(format!("refs/tags/v{version}").into_bytes()),
+        repository_id: Some(b"1511986950".to_vec()), // It stays when somebody else gets the name.
+        commit: None,
+    };
+    let verified = verify(&hash(download), bundle, root, &policy)?;
+    Ok(String::from_utf8_lossy(&verdict(&policy, &verified)).into_owned())
+}
+
+#[unconfined]
+fn main() -> ExitCode {
+    let (Ok(download), Ok(bundle), Ok(root)) = (fs::read("download"), fs::read("bundle.jsonl"), fs::read("trusted_root.jsonl")) else {
+        println!("a file is missing");
+        return ExitCode::FAILURE;
+    };
+    match may_install(&download, &bundle, &root, "0.1.0") {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(reason) => {
+            println!("not installed: {reason}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,4 +1,4 @@
-"""Offline verification of Sigstore bundles."""
+"""Offline check that a GitHub workflow built a file, in Rattle."""
 
 module(
     name = "attested",
@@ -8,16 +8,29 @@ module(
 bazel_dep(name = "rattle")
 local_path_override(
     module_name = "rattle",
-    path = ".cache/upstream/rattle",
+    path = ".cache/upstream/rattle",  # .bazelrc has this path too.
 )
 
+# What SHA-256 is.
 bazel_dep(name = "passhash")
-bazel_dep(name = "ratchet")
-bazel_dep(name = "matrix_client")
+git_override(
+    module_name = "passhash",
+    remote = "https://github.com/BackendCat/passhash.git",
+    tag = "v0.2.0",
+)
 
+# Base64.
+bazel_dep(name = "ratchet")
+git_override(
+    module_name = "ratchet",
+    remote = "https://github.com/BackendCat/ratchet.git",
+    tag = "v0.2.0",
+)
+
+# The tree of a public log.
 bazel_dep(name = "treelog")
 git_override(
     module_name = "treelog",
     remote = "https://github.com/BackendCat/treelog.git",
-    commit = "3e2dded6f11b978d90adb40aedc217d61c60f456",
+    tag = "v0.1.0",
 )

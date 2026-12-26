@@ -1,7 +1,9 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
+# The cases are generated, so //... leaves these out. CONTRIBUTING.md has the calls.
 rattle_library(
     name = "vectors",
+    tags = ["manual"],
     deps = [
         "//third_party/exograph/exo_ecdsa:exo_ecdsa_rt",
         "//third_party/hognose/crypto",
@@ -14,5 +16,6 @@ rattle_library(
 rattle_test(
     name = "wycheproof",
     size = "medium",
+    tags = ["manual"],
     crate = ":vectors",
 )

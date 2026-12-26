@@ -1,0 +1,22 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rattle_library(
+    name = "rekor",
+    deps = [
+        "//parts/promise",
+        "//parts/merkle",
+        "//parts/entry",
+        "//parts/envelope",
+        "@passhash//hashing/sha256",
+        "//third_party/hognose/x509",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "rekor_test",
+    size = "small",
+    crate = ":rekor",
+)

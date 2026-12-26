@@ -1,0 +1,25 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rattle_library(
+    name = "sigstore",
+    deps = [
+        "//parts/attested",
+        "//parts/entry",
+        "//parts/rekor",
+        "//parts/statement",
+        "//parts/trusted",
+        "//third_party/hognose/x509",
+        "//third_party/coilson",
+        "@passhash//hashing/sha256",
+        "@ratchet//matrix_encoding",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "sigstore_test",
+    size = "small",
+    crate = ":sigstore",
+)
