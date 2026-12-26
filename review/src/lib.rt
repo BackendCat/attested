@@ -54,9 +54,9 @@ pub struct Verified {
     date: Option<Vec<u8>>,
 }
 
-/// Whether one of the records in `bundles` answers the question for the file with this SHA-256. `hashing` makes it from a file
-/// in parts. `bundles` is what `gh attestation download`
-/// writes, and `root` what `gh attestation trusted-root` writes. `Err` says for each record why it doesn't.
+/// Whether one of the records in `bundles` answers the question for the file with this SHA-256, which `hashing` makes. `bundles` is what
+/// `gh attestation download` writes or GitHub's API answers, and `root` is what `gh attestation trusted-root` writes or Sigstore's
+/// trusted_root.json. `Err` says for each record why it doesn't.
 pub fn verify(digest: &[u8; 32], bundles: &[u8], root: &[u8], policy: &Policy) -> Result<Verified, String>
     ensures { (v : _) → result ≡ Ok v → specs.Valid digest.now root.now v × specs.Requested policy.now v.ask }
 {
@@ -96,11 +96,33 @@ fn parse(text: &[u8]) -> Result<Json, String> {
     statement::strict(text).ok_or(String::from("not JSON, or it names a field twice"))
 }
 
+/// The records in the answer of GitHub's API, which curl gets without a login.
+fn answer(records: &[Json]) -> Result<Vec<Json>, String> {
+    if records.is_empty() {
+        return Err(String::from("the bundle file is GitHub's answer that it has no record for a file with this SHA-256 in that repository"));
+    }
+    if records.len() > RECORDS {
+        return Err(format!("the bundle file has over {RECORDS} records"));
+    }
+    let mut found = Vec::new();
+    for record in records {
+        let Some(Json::Object(fields)) = record.get("bundle") else {
+            return Err(String::from("the bundle file is GitHub's answer, and a record in it is only an address. gh fetches it: gh attestation download FILE --repo OWNER/NAME"));
+        };
+        found.push(Json::Object(fields.clone()));
+    }
+    Ok(found)
+}
+
 /// gh writes one record on each line. A line that can't be read refuses the file, since it may have been cut.
 fn lines(text: &[u8]) -> Result<Vec<Json>, String> {
     if let Ok(j) = parse(text) {
-        if let Some(Json::Array(_)) = j.get("attestations") {
-            return Err(String::from("the bundle file is an answer of GitHub's API. Fetch it with: gh attestation download FILE --repo OWNER/NAME"));
+        if let Some(Json::Array(records)) = j.get("attestations") {
+            return answer(records);
+        }
+        if let Some(Json::String(message)) = j.get("message") {
+            let said = show(message.as_bytes());
+            return Err(format!("the bundle file is GitHub's answer '{said}'. The repository has no record for a file with this SHA-256, or its name is wrong"));
         }
         return Ok(vec![j]);
     }

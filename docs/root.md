@@ -13,6 +13,18 @@ that computer and that no three of the holders work against you. After that, you
 - Carry it over a way that nobody else can write to. For everybody on a machine: `/etc/attested/trusted_root.jsonl`, owned by root. The program looks there
   without `--root`.
 
+## Without gh
+
+```sh
+curl -o trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json
+```
+
+This is the file from which Sigstore makes what gh fetches, and it was the same on 2026-12-26. curl checks no signature of the key holders. So you trust the
+connection, GitHub, and who can push to that repository. GitHub is trusted already, since it names the workflows. Still, one false answer is enough here to make
+every later check worthless. Where you can, make the file with gh once and copy it.
+
+The record needs no such care: whoever changes it gets a refusal. GitHub answers 60 such questions an hour without a login.
+
 ## A new one
 
 Without a network gh writes nothing and ends with status 1, and the shell has emptied the old file before that. The program refuses an empty one, so every check

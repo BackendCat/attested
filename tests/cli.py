@@ -171,9 +171,15 @@ check(1, *TAG, reason="over 30 records")
 bundle.write_bytes(b'{"unknown":0}\n' + first)
 check(0, *TAG)
 for bad in b"", b"null", b"{", b"{}", first + b"{", first[:-9], b'{"bad":1,"bad":2}', b"\xff", b'{"' + b"x" * 60000 + b'":1}', \
-        b'{"attestations":[' + first + b"]}":
+        b'{"attestations":[' + first + b"]}", b'{"attestations":[]}', b'{"attestations":[{"bundle":null,"bundle_url":"https://x"}]}':
     bundle.write_bytes(bad)
     check(1, *TAG)
+bundle.write_bytes(b'{"message":"Not Found","status":"404"}')
+check(1, *TAG, reason="GitHub's answer 'Not Found'")
+for records, status in ([second, first], 0), ([second], 1), ([first] * 30, 0), ([first] * 31, 1):
+    answer = {"attestations": [{"bundle": json.loads(r), "bundle_url": "https://x", "repository_id": 1} for r in records]}
+    bundle.write_text(json.dumps(answer, indent=2))
+    check(status, *TAG)
 for field in "canonicalizedBody", "integratedTime", "logIndex", "inclusionPromise", "inclusionProof", "logId":
     edited(bundle, first, lambda v: entry(v).pop(field))
     check(1, *TAG)

@@ -2,7 +2,8 @@
 
 ## Records
 
-The bundle file is what `gh attestation download FILE --repo OWNER/NAME` writes: one Sigstore bundle on each line. One bundle in a file of its own works too. The first
+The bundle file is what `gh attestation download FILE --repo OWNER/NAME` writes: one Sigstore bundle on each line. One bundle in a file of its own works too, and so does the answer of
+`https://api.github.com/repos/OWNER/NAME/attestations/sha256:HASH`. The first
 record that fits gives the verdict. If none does, each gets a line with its reason.
 
 | Record | Here | gh 2.105.0 |

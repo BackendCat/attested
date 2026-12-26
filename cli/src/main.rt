@@ -31,6 +31,7 @@ attested verify FILE --bundle BUNDLE --repo OWNER/NAME --tag TAG [more]
 Tells offline whether FILE was built by a GitHub workflow of this repository.
 
   --bundle BUNDLE   what this writes: gh attestation download FILE --repo OWNER/NAME
+                    or what GitHub's API answers. README.md has the call for curl
   --repo OWNER/NAME the repository, spelled as on GitHub
   --tag TAG         the release that you want, or in its place:
   --ref REF         refs/heads/main, for a project that builds releases from a branch,
@@ -38,7 +39,7 @@ Tells offline whether FILE was built by a GitHub workflow of this repository.
   --workflow FILE   the file in .github/workflows/ that makes the releases
   --commit SHA      the commit, all 40 digits
   --repo-id NUMBER  GitHub's number of the repository, which stays when a name changes hands
-  --root ROOT       what this writes: gh attestation trusted-root
+  --root ROOT       Sigstore's public keys. This writes them: gh attestation trusted-root
                     Without it: /etc/attested/trusted_root.jsonl
 
 Status: 0 it was, and all that you asked for fits. 1 refused. 2 a file can't be read, or

@@ -25,11 +25,15 @@ named = set(re.findall(r"--[a-z-]+", calls))
 assert len(named) >= 6 and all(o in options for o in named), named
 
 example = readme.split("## Example", 1)[1].split("\n## ", 1)[0]
-fetch, check, shown = re.findall(r"```(?:sh)?\n(.*?)```", example, re.S)
+fetch, check, shown, curl = re.findall(r"```(?:sh)?\n(.*?)```", example, re.S)
 with tempfile.TemporaryDirectory() as folder:
     (Path(folder) / "attested").symlink_to(program)
     around = os.environ | {"PATH": folder + ":" + os.environ["PATH"]}
     subprocess.run(["bash", "-euc", fetch], cwd=folder, env=around, check=True, stdout=subprocess.DEVNULL)
     done = subprocess.run(["bash", "-euc", check], cwd=folder, env=around, check=True, capture_output=True, text=True)
-assert done.stdout == shown and not done.stderr, done
+    assert done.stdout == shown and not done.stderr, done
+    other = check.replace("sha256:*.jsonl", "record.json").replace("trusted_root.jsonl", "trusted_root.json")
+    subprocess.run(["bash", "-euc", curl.replace("curl", "curl -s")], cwd=folder, check=True)
+    done = subprocess.run(["bash", "-euc", other], cwd=folder, env=around, check=True, capture_output=True, text=True)
+    assert done.stdout == shown and not done.stderr, done
 print("README.md shows what the program does")

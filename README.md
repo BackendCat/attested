@@ -6,8 +6,8 @@ Actions signed. That a yes is about your file and your question is proved.
 [![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-One static program for x86-64 Linux, about 460 KB. Fetching the records needs [gh](https://cli.github.com) on some computer with a
-network. Checking needs neither.
+One static program for x86-64 Linux, about 460 KB. The records come with [gh](https://cli.github.com), or with curl and no login. Checking
+needs neither, and no network.
 
 ## Example
 
@@ -45,6 +45,14 @@ This tells which workflow signed the file, not whether the file is harmless.
 `asked` was compared with your question. `not asked` and `told` only show what the certificate says. Keep the call in a script,
 and change only the tag for the next release.
 
+Without gh, curl gets the same, if you trust the connection for the keys ([why gh is better for them](docs/root.md#without-gh)):
+
+```sh
+hash=$(sha256sum vintage-0.1.0-linux-x86_64.tar.gz | cut -d ' ' -f 1)
+curl -o record.json https://api.github.com/repos/BackendCat/vintage/attestations/sha256:$hash
+curl -o trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json
+```
+
 ## Which mistake each option catches
 
 | Say | and this is refused |
@@ -72,7 +80,7 @@ gh attestation verify attested-0.1.0-linux-x86_64.tar.gz --repo BackendCat/attes
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
-[examples/gate](examples/gate/src/main.rt) is the check of an updater, in 40 lines.
+[examples/gate](examples/gate/src/main.rt) is the check of an updater.
 
 ## Whom you trust
 
@@ -104,7 +112,7 @@ Not proved: that a good file is always taken, and that the reasons for a refusal
 ## Others
 
 - [gh attestation verify](https://cli.github.com/manual/gh_attestation_verify) asks the same question. It checks all of the kinds above,
-  container images too, and refreshes the keys itself. If gh is on the computer, use it, and add `--source-ref` and `--signer-workflow`.
+  container images too, and refreshes the keys itself. Where gh is at hand, use it with `--source-ref` and `--signer-workflow`.
 - [cosign](https://github.com/sigstore/cosign) checks signatures of any signer, on files and images.
 - [sigstore-python](https://github.com/sigstore/sigstore-python) and [sigstore-go](https://github.com/sigstore/sigstore-go) are libraries for
   all of Sigstore.
