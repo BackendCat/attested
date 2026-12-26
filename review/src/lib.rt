@@ -288,7 +288,7 @@ fn explain(reason: Refusal, digest: &[u8; 32]) -> String {
         Refusal::Statement => "expected in-toto v1 with SLSA provenance v1 and subject digests, found another type or malformed statement",
         Refusal::Digest(ds) => {
             let actual = show(&entry::hex(digest));
-            let Some(first) = ds.first() else {
+            let Some((first, _)) = ds.first() else {
                 return format!("expected SHA-256 {actual}, found no SHA-256 subjects");
             };
             if first.len() != 32 {

@@ -22,13 +22,13 @@ read-returns known ds =
    λ w. let same = some_inj.0 (sym known.in_ok-j.is ∙ (parsed w.0).1 w.1) in
      cc (same, eq, w.2))
 
-bounded : (xs : List (List ℕ)) (i : ℕ) (d : List ℕ) → get_elem? xs i ≡ some d → i < length xs
+bounded : (xs : List (List ℕ × List ℕ)) (i : ℕ) (d : List ℕ × List ℕ) → get_elem? xs i ≡ some d → i < length xs
 bounded [] zero d h = absurd (grind_qf)
 bounded [] (suc i) d h = absurd (grind_qf)
 bounded (x ∷ xs) zero d h = omega
 bounded (x ∷ xs) (suc i) d h = omega (bounded xs i d h)
 
 pub locate-returns-clause-missing {𝓁} : locate-returns-clause-missing-goal {𝓁}
-locate-returns-clause-missing known _ i h =
-  let lt = bounded known.args.ds.now i known.args.digest.now h in
-  known.loop-i.invariant.1 i (omega (lt, known.loop-i-test.is, known.len.ensures.value)) h
+locate-returns-clause-missing known _ i name h =
+  let lt = bounded known.args.ds.now i (known.args.digest.now, name) h in
+  known.loop-i.invariant.1 i (omega (lt, known.loop-i-test.is, known.len.ensures.value)) name h

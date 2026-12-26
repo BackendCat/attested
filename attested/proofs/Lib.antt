@@ -30,7 +30,7 @@ check-returns-else-locate-clause-complete known e same holds =
   let yes = (read e.digests).1 (rw same at holds.1) in
   let eq = some_inj.0 (sym known.in_ok-digests.is ∙ yes) in
   let missing = rw (known.deref-3.ensures.value, eq) at known.locate-subject.ensures.missing in
-  absurd (missing known.in-None.is e.subject holds.2)
+  absurd (missing known.in-None.is e.subject e.subject_name holds.2)
 
 pub check-returns-clause-sound {𝓁} : check-returns-clause-sound-goal {𝓁}
 check-returns-clause-sound known e h =
@@ -39,7 +39,7 @@ check-returns-clause-sound known e h =
   subst (λ (v : Evidence). (v.bundle ≡ known.args.b) × IsAttested known.args.trust.now known.args.ask.now known.args.digest.now v)
     (some_inj.0 h)
     (refl, ((known.attestation-issuer_key.ensures.value _).0 known.in_ok-issuer_key.is,
-     (read _).0 known.in_ok-digests.is, found _ known.in-Some.is))
+     (read _).0 known.in_ok-digests.is, found _ _ known.in-Some.is))
 
 pub verify_blob-returns-clause-sound {𝓁} : verify_blob-returns-clause-sound-goal {𝓁}
 verify_blob-returns-clause-sound known e h =

@@ -97,32 +97,39 @@ hash _ = none
 
 -- Keep SHA-256 digests in subject order. A different algorithm does
 -- not match. A malformed SHA-256 value makes the statement unreadable.
-abbrev pub add : List (List ℕ) → Option Json → Option (List (List ℕ))
-add acc none = some acc
-add acc (some v) = elim (hash (some v)) [
+abbrev pub add : List (List ℕ × List ℕ) → List ℕ → Option Json → Option (List (List ℕ × List ℕ))
+add acc name none = some acc
+add acc name (some v) = elim (hash (some v)) [
   | none ↦ none
-  | some h ↦ some (acc ++ [ h ])
+  | some h ↦ some (acc ++ [ (h, name) ])
 ]
 
-abbrev pub subject : List (List ℕ) → Option Json → Option (List (List ℕ))
-subject acc (some (Object (member-cons h t))) =
-  add acc (member_of SHA256 (Object (member-cons h t)))
-subject _ _ = none
+abbrev pub subject : List (List ℕ × List ℕ) → List ℕ → Option Json → Option (List (List ℕ × List ℕ))
+subject acc name (some (Object (member-cons h t))) =
+  add acc name (member_of SHA256 (Object (member-cons h t)))
+subject _ _ _ = none
 
-abbrev pub collect : List (List ℕ) → Items → Option (List (List ℕ))
+abbrev pub label : Option Json → List ℕ
+label (some (String text)) = text
+label _ = []
+
+abbrev pub take_subject : List (List ℕ × List ℕ) → Json → Option (List (List ℕ × List ℕ))
+take_subject acc j = subject acc (label (member_of [ 110, 97, 109, 101 ] j)) (member_of DIGEST j)
+
+abbrev pub collect : List (List ℕ × List ℕ) → Items → Option (List (List ℕ × List ℕ))
 collect acc item-nil = some acc
-collect acc (item-cons x xs) = elim (subject acc (member_of DIGEST x)) [
+collect acc (item-cons x xs) = elim (take_subject acc x) [
   | none ↦ none
   | some next ↦ collect next xs
 ]
 
-abbrev pub digests : Option Json → Option (List (List ℕ))
+abbrev pub digests : Option Json → Option (List (List ℕ × List ℕ))
 digests (some (Array a)) = collect [] a
 digests _ = none
 
-abbrev pub statement : Json → List ℕ → Option (List (List ℕ))
+abbrev pub statement : Json → List ℕ → Option (List (List ℕ × List ℕ))
 statement j predicate = cond (kind j predicate) (digests (member_of SUBJECT j)) none
 
-abbrev pub IsStatement : List ℕ → List ℕ → List (List ℕ) → Type 0
+abbrev pub IsStatement : List ℕ → List ℕ → List (List ℕ × List ℕ) → Type 0
 IsStatement text predicate ds =
   (j : Json) × Strict text j × (statement j predicate ≡ some ds)

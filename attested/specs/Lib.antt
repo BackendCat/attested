@@ -43,7 +43,7 @@ abbrev pub IsAttested : Trust → Asked → List ℕ → Evidence → Type 0
 IsAttested trust ask digest e =
   Attestation e.bundle trust ask e.issuer_key
   × IsStatement e.bundle.payload ask.predicate e.digests
-  × (get_elem? e.digests e.subject ≡ some digest)
+  × (get_elem? e.digests e.subject ≡ some (digest, e.subject_name))
 
 abbrev pub Signed : Blob → Trust → Signer → List ℕ → Type 0
 Signed b trust who issuer =

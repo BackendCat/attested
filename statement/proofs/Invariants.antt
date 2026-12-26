@@ -65,6 +65,6 @@ statement = record {
 abbrev pub locate {𝓁} : locate-given {𝓁, _}
 locate = record {
   loop-i = λ now. (now.i ≤ length now.ds.now)
-    × ((j : ℕ) → j < now.i → get_elem? now.ds.now j ≢ some now.digest.now);
+    × ((j : ℕ) → j < now.i → (name : List ℕ) → get_elem? now.ds.now j ≢ some (now.digest.now, name));
   loop-i-measure = λ now. length now.ds - now.i;
 }

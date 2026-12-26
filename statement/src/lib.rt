@@ -105,8 +105,8 @@ fn kind(j: &Json, predicate: &[u8]) -> bool
     matches(j, "_type", b"https://in-toto.io/Statement/v1") && matches(j, "predicateType", predicate)
 }
 
-fn subject(j: &Json, mut out: Vec<Vec<u8>>) -> Option<Vec<Vec<u8>>>
-    ensures { result ≡ specs.subject out (member_of specs.DIGEST j.now) }
+fn subject(j: &Json, mut out: Vec<(Vec<u8>, Vec<u8>)>) -> Option<Vec<(Vec<u8>, Vec<u8>)>>
+    ensures { result ≡ specs.take_subject out j.now }
 {
     let d = j.get("digest")?;
     let Json::Object(fields) = d else {
@@ -124,11 +124,15 @@ fn subject(j: &Json, mut out: Vec<Vec<u8>>) -> Option<Vec<Vec<u8>>>
     if s.len() != 64 {
         return None;
     }
-    out.push(unhex(s.as_bytes())?);
+    let name = match j.get("name") {
+        Some(Json::String(text)) => text.as_bytes().to_vec(),
+        _ => Vec::new(),
+    };
+    out.push((unhex(s.as_bytes())?, name));
     Some(out)
 }
 
-fn statement(j: &Json, predicate: &[u8]) -> Option<Vec<Vec<u8>>>
+fn statement(j: &Json, predicate: &[u8]) -> Option<Vec<(Vec<u8>, Vec<u8>)>>
     ensures { result ≡ specs.statement j.now predicate.now }
 {
     if !kind(j, predicate) {
@@ -144,7 +148,7 @@ fn statement(j: &Json, predicate: &[u8]) -> Option<Vec<Vec<u8>>>
     Some(out)
 }
 
-pub fn read(text: &[u8], predicate: &[u8]) -> Option<Vec<Vec<u8>>>
+pub fn read(text: &[u8], predicate: &[u8]) -> Option<Vec<(Vec<u8>, Vec<u8>)>>
     ensures { (ds : _) → (result ≡ Some ds) ↔ specs.IsStatement text.now predicate.now ds }
 {
     let j = strict(text)?;
@@ -154,14 +158,14 @@ pub fn read(text: &[u8], predicate: &[u8]) -> Option<Vec<Vec<u8>>>
 ghost { from native.List use get_elem? };
 
 /// Keep the position as evidence, including for statements with many subjects.
-pub fn locate(ds: &[Vec<u8>], digest: &[u8]) -> Option<usize>
-    ensures found { (i : ℕ) → result ≡ Some i → get_elem? ds.now i ≡ Some digest.now }
-    ensures missing { result ≡ None → (i : ℕ) → get_elem? ds.now i ≢ Some digest.now }
+pub fn locate(ds: &[(Vec<u8>, Vec<u8>)], digest: &[u8]) -> Option<(usize, Vec<u8>)>
+    ensures found { (i : ℕ) (name : List ℕ) → result ≡ Some (i, name) → get_elem? ds.now i ≡ Some (digest.now, name) }
+    ensures missing { result ≡ None → (i : ℕ) (name : List ℕ) → get_elem? ds.now i ≢ Some (digest.now, name) }
 {
     let mut i = 0;
     while i < ds.len() {
-        if ds[i].as_slice() == digest {
-            return Some(i);
+        if ds[i].0.as_slice() == digest {
+            return Some((i, ds[i].1.clone()));
         }
         i += 1;
     }

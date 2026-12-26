@@ -53,8 +53,8 @@ fn release()
         \x03\xbf\x3c\x2a\x2e\x8f\x84\x13";
     let kind = b"https://slsa.dev/provenance/v1";
     let ds = read(payload, kind).unwrap();
-    assert_eq!(locate(&ds, digest), Some(0));
-    assert_eq!(locate(&ds, &[0; 32]), None);
+    assert_eq!(locate(&ds, digest).unwrap().0, 0);
+    assert!(locate(&ds, &[0; 32]).is_none());
     assert!(read(payload, b"https://slsa.dev/provenance").is_none());
     let two = b"\x7b\x22\x5f\x74\x79\x70\x65\x22\x3a\x22\x68\x74\x74\x70\x73\x3a\x2f\x2f\x69\x6e\x2d\x74\x6f\x74\
         \x6f\x2e\x69\x6f\x2f\x53\x74\x61\x74\x65\x6d\x65\x6e\x74\x2f\x76\x31\x22\x2c\x22\x73\x75\x62\x6a\
@@ -104,7 +104,7 @@ fn release()
         \x74\x2f\x61\x63\x74\x69\x6f\x6e\x73\x2f\x72\x75\x6e\x73\x2f\x35\x31\x38\x35\x36\x37\x30\x39\x37\
         \x32\x34\x2f\x61\x74\x74\x65\x6d\x70\x74\x73\x2f\x31\x22\x7d\x7d\x7d\x7d";
     let both = read(two, kind).unwrap();
-    assert_eq!(locate(&both, digest), Some(1));
+    assert_eq!(locate(&both, digest).unwrap().0, 1);
 }
 
 #[test]
@@ -120,10 +120,12 @@ fn repeated_names()
 fn mixed_algorithms()
     panics_only_if { ⊤ }
 {
-    let mixed = br#"{"_type":"https://in-toto.io/Statement/v1","predicateType":"p","subject":[{"digest":{"sha512":"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"}},{"digest":{"sha256":"abababababababababababababababababababababababababababababababab"}}]}"#;
+    let mixed = br#"{"_type":"https://in-toto.io/Statement/v1","predicateType":"p","subject":[{"digest":{"sha512":"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"}},{"name":"linux","digest":{"sha256":"abababababababababababababababababababababababababababababababab"}}]}"#;
     let bad = br#"{"_type":"https://in-toto.io/Statement/v1","predicateType":"p","subject":[{"digest":{"sha256":"xy"}}]}"#;
     let ds = read(mixed, b"p").unwrap();
-    assert_eq!(locate(&ds, &[171; 32]), Some(0));
+    let (index, name) = locate(&ds, &[171; 32]).unwrap();
+    assert_eq!(index, 0);
+    assert!(name.as_slice() == b"linux");
     assert!(read(bad, b"p").is_none());
 }
 
