@@ -1,0 +1,228 @@
+//! A selected authority and two selected log keys from a trusted root.
+//! The caller authenticates the file and supplies the checkpoint origin.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use attested::{Authority, Log, Trust};
+use coilson::Json;
+use statement::matches;
+
+ghost { from Rattle.coilson.specs.Find use member_of };
+
+fn fraction(b: &[u8]) -> Option<u64>
+    ensures { result ≡ specs.fraction b.now }
+    ensures { (v : ℕ) → result ≡ Some v → v < 1000 }
+{
+    if b.len() == 20 && b[19] == 90 {
+        return Some(0);
+    }
+    if b.len() != 24 || b[19] != 46 || !x509::time::digits(b, 20, 3) || b[23] != 90 {
+        return None;
+    }
+    let a = b[20].saturating_sub(48) as u64;
+    let c = b[21].saturating_sub(48) as u64;
+    let d = b[22].saturating_sub(48) as u64;
+    Some(a * 100 + c * 10 + d)
+}
+
+fn stamp(b: &[u8]) -> Option<u64>
+    ensures { result ≡ specs.stamp b.now }
+    ensures { (v : ℕ) → result ≡ Some v → v ≤ 253402300799999 }
+{
+    if b.len() < 20 || b[4] != 45 || b[7] != 45 || b[10] != 84 || b[13] != 58 || b[16] != 58 {
+        return None;
+    }
+    let ms = fraction(b)?;
+    let text = [b[0], b[1], b[2], b[3], b[5], b[6], b[8], b[9],
+                b[11], b[12], b[14], b[15], b[17], b[18], 90];
+    let s = x509::time::time(&text, 24, 0, 15)?;
+    if s > 253402300799 {
+        return None;
+    }
+    Some(s * 1000 + ms)
+}
+
+fn bound(b: &[u8], ct: bool, lower: bool) -> Option<u64>
+    ensures { result ≡ specs.bound b.now ct lower }
+{
+    let ms = stamp(b)?;
+    if ct {
+        return Some(ms);
+    }
+    if lower {
+        return Some((ms + 999) / 1000);
+    }
+    Some(ms / 1000)
+}
+
+fn interval(j: &Json, ct: bool) -> Option<(u64, u64)>
+    ensures { result ≡ specs.interval (member_of specs.VALID j.now) ct }
+{
+    let window = j.get("validFor")?;
+    let Json::String(b) = window.get("start")? else {
+        return None;
+    };
+    let start = bound(b.as_bytes(), ct, true)?;
+    let Some(last) = window.get("end") else {
+        return Some((start, u64::MAX));
+    };
+    let Json::String(e) = last else {
+        return None;
+    };
+    let end = bound(e.as_bytes(), ct, false)?;
+    if start > end {
+        return None;
+    }
+    Some((start, end))
+}
+
+fn choose(j: &Json, name: &str, i: usize) -> Option<Json>
+    ensures { result ≡ specs.choose (member_of name.now j.now) i }
+{
+    let Json::Array(a) = j.get(name)? else {
+        return None;
+    };
+    if i >= a.len() {
+        return None;
+    }
+    Some(a[i].clone())
+}
+
+fn named(j: &Json, key: &[u8]) -> bool
+    ensures { result ≡ specs.named (member_of specs.LOG_ID j.now) key.now }
+{
+    let Some(id) = j.get("logId") else {
+        return false;
+    };
+    matches(id, "keyId", &entry::base64(&sha256::sha256(key)))
+}
+
+fn public_key(j: &Json, ct: bool, key: &Log) -> bool
+    ensures { result ≡ specs.public_key (member_of specs.KEY j.now) ct key.now }
+{
+    let Some(k) = j.get("publicKey") else {
+        return false;
+    };
+    let Some((start, end)) = interval(k, ct) else {
+        return false;
+    };
+    matches(k, "rawBytes", &entry::base64(&key.key)) && start == key.start && end == key.end
+}
+
+fn log(j: &Json, name: &str, i: usize, ct: bool, key: &Log) -> bool
+    ensures { result ≡ specs.log (specs.choose (member_of name.now j.now) i) ct key.now }
+{
+    let Some(row) = choose(j, name, i) else {
+        return false;
+    };
+    matches(&row, "hashAlgorithm", b"SHA2_256") && named(&row, &key.key) && public_key(&row, ct, key)
+}
+
+ghost { from Rattle.coilson.types use tree-Json-list-back as back };
+
+fn chain(cs: &[Vec<u8>], rows: &[Json]) -> bool
+    requires { length cs.now ≤ 128 }
+    ensures { result ≡ specs.chain cs.now (back rows.now) }
+{
+    let [first, rest @ ..] = cs else {
+        return rows.is_empty();
+    };
+    let [row, tail @ ..] = rows else {
+        return false;
+    };
+    matches(row, "rawBytes", &entry::base64(first)) && chain(rest, tail)
+}
+
+fn certs(j: &Json, cs: &[Vec<u8>]) -> bool
+    ensures { result ≡ specs.certs (member_of specs.CHAIN j.now) cs.now }
+{
+    let Some(c) = j.get("certChain") else {
+        return false;
+    };
+    let Some(Json::Array(rows)) = c.get("certificates") else {
+        return false;
+    };
+    !cs.is_empty() && cs.len() <= 128 && chain(cs, rows)
+}
+
+fn authority(j: &Json, i: usize, ca: &Authority) -> bool
+    ensures { result ≡ specs.authority (specs.choose (member_of specs.AUTHORITIES j.now) i) ca.now }
+{
+    let Some(row) = choose(j, "certificateAuthorities", i) else {
+        return false;
+    };
+    let Some((start, end)) = interval(&row, false) else {
+        return false;
+    };
+    certs(&row, &ca.chain) && start == ca.start && end == ca.end
+}
+
+pub fn anchored(j: &Json, a: usize, c: usize, r: usize, t: &Trust) -> bool
+    ensures { result ≡ specs.anchored j.now a c r t.now }
+{
+    matches(j, "mediaType", b"application/vnd.dev.sigstore.trustedroot+json;version=0.1")
+        && authority(j, a, &t.authority)
+        && log(j, "ctlogs", c, true, &t.ct)
+        && log(j, "tlogs", r, false, &t.log)
+}
+
+fn raw(j: &Json) -> Option<Vec<u8>> {
+    let Json::String(s) = j.get("rawBytes")? else {
+        return None;
+    };
+    matrix_encoding::from_base64_bytes(s.as_bytes())
+}
+
+fn read_log(j: &Json, name: &str, i: usize, ct: bool) -> Option<Log> {
+    let row = choose(j, name, i)?;
+    let k = row.get("publicKey")?;
+    let (start, end) = interval(k, ct)?;
+    Some(Log { key: raw(k)?, start, end })
+}
+
+fn read_authority(j: &Json, a: usize) -> Option<Authority> {
+    let row = choose(j, "certificateAuthorities", a)?;
+    let (start, end) = interval(&row, false)?;
+    let Json::Array(certs) = row.get("certChain")?.get("certificates")? else {
+        return None;
+    };
+    if certs.len() > 128 {
+        return None;
+    }
+    let mut chain = Vec::new();
+    for cert in certs {
+        chain.push(raw(cert)?);
+    }
+    Some(Authority { chain, start, end })
+}
+
+fn origin_name(origin: &[u8]) -> Vec<u8>
+    ensures { result ≡ origin.now }
+{
+    origin.to_vec()
+}
+
+/// Select zero-based positions in certificateAuthorities, ctlogs and
+/// tlogs. Recheck all decoded bytes against the original root fields.
+pub fn select(text: &[u8], origin: &[u8], a: usize, c: usize, r: usize) -> Option<Trust>
+    ensures { (t : _) → result ≡ Some t → specs.Selected text.now origin.now a c r t }
+{
+    if text.len() > 1048576 {
+        return None;
+    }
+    let j = statement::strict(text)?;
+    let t = Trust {
+        authority: read_authority(&j, a)?,
+        ct: read_log(&j, "ctlogs", c, true)?,
+        log: read_log(&j, "tlogs", r, false)?,
+        origin: origin_name(origin),
+    };
+    if anchored(&j, a, c, r, &t) {
+        return Some(t);
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

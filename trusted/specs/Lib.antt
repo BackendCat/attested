@@ -1,0 +1,179 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌
+from Rattle.coilson.types use tree-Json as Json, Array, String,
+  tree-Json-list as Items, tree-Json-list-view as items, tree-Json-list-back as back,
+  tree-Json-list-cons as cons, tree-Json-list-nil as nil
+from Rattle.coilson.specs.Find use member_of
+from Rattle.x509.specs.Der use at, digits, time
+from Rattle.statement.specs use Strict, matches
+from Rattle.entry.specs use base64
+from Rattle.sha256.specs use sha256
+from Rattle.attested.types use Trust, Authority, Log
+from native.Bool use eqb, leb, ltb
+from native.List use length, get_elem?
+from std.Bool use Bool, true, false, cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌
+
+-- UTC as used in the public trusted root. Keep milliseconds until
+-- choosing the inclusive bounds for a particular signing clock.
+abbrev pub fraction : List ℕ → Option ℕ
+fraction b = cond (eqb (length b) 20 && eqb (at b 19) 90) (some 0)
+  (cond (eqb (length b) 24 && eqb (at b 19) 46 && digits 3 b 20 && eqb (at b 23) 90)
+    (some ((at b 20 - 48) * 100 + (at b 21 - 48) * 10 + (at b 22 - 48))) none)
+
+abbrev pub calendar : List ℕ → List ℕ
+calendar b = [ at b 0, at b 1, at b 2, at b 3, at b 5, at b 6, at b 8, at b 9,
+               at b 11, at b 12, at b 14, at b 15, at b 17, at b 18, 90 ]
+
+abbrev pub stamp : List ℕ → Option ℕ
+stamp b = cond (leb 20 (length b) && eqb (at b 4) 45 && eqb (at b 7) 45 &&
+  eqb (at b 10) 84 && eqb (at b 13) 58 && eqb (at b 16) 58)
+  (elim (fraction b) [
+    | none ↦ none
+    | some ms ↦ elim (time (calendar b) 24 0 15) [
+        | none ↦ none
+        | some s ↦ cond (leb s 253402300799) (some (s * 1000 + ms)) none
+      ]
+  ]) none
+
+abbrev pub bound : List ℕ → Bool → Bool → Option ℕ
+bound b ct lower = elim (stamp b) [
+  | none ↦ none
+  | some ms ↦ some (cond ct ms (cond lower ((ms + 999) / 1000) (ms / 1000)))
+]
+
+-- mediaType
+abbrev pub MEDIA : List ℕ
+MEDIA = [ 109, 101, 100, 105, 97, 84, 121, 112, 101 ]
+
+-- application/vnd.dev.sigstore.trustedroot+json;version=0.1
+abbrev pub V1 : List ℕ
+V1 = [ 97, 112, 112, 108, 105, 99, 97, 116, 105, 111, 110, 47, 118, 110, 100, 46, 100, 101, 118, 46, 115, 105, 103, 115, 116, 111, 114, 101, 46, 116, 114, 117, 115, 116, 101, 100, 114, 111, 111, 116, 43, 106, 115, 111, 110, 59, 118, 101, 114, 115, 105, 111, 110, 61, 48, 46, 49 ]
+
+-- validFor
+abbrev pub VALID : List ℕ
+VALID = [ 118, 97, 108, 105, 100, 70, 111, 114 ]
+
+-- start
+abbrev pub START : List ℕ
+START = [ 115, 116, 97, 114, 116 ]
+
+-- end
+abbrev pub END : List ℕ
+END = [ 101, 110, 100 ]
+
+-- rawBytes
+abbrev pub RAW : List ℕ
+RAW = [ 114, 97, 119, 66, 121, 116, 101, 115 ]
+
+-- logId
+abbrev pub LOG_ID : List ℕ
+LOG_ID = [ 108, 111, 103, 73, 100 ]
+
+-- keyId
+abbrev pub KEY_ID : List ℕ
+KEY_ID = [ 107, 101, 121, 73, 100 ]
+
+-- publicKey
+abbrev pub KEY : List ℕ
+KEY = [ 112, 117, 98, 108, 105, 99, 75, 101, 121 ]
+
+-- hashAlgorithm
+abbrev pub HASH : List ℕ
+HASH = [ 104, 97, 115, 104, 65, 108, 103, 111, 114, 105, 116, 104, 109 ]
+
+-- SHA2_256
+abbrev pub SHA256 : List ℕ
+SHA256 = [ 83, 72, 65, 50, 95, 50, 53, 54 ]
+
+-- certChain
+abbrev pub CHAIN : List ℕ
+CHAIN = [ 99, 101, 114, 116, 67, 104, 97, 105, 110 ]
+
+-- certificates
+abbrev pub CERTS : List ℕ
+CERTS = [ 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 115 ]
+
+-- certificateAuthorities
+abbrev pub AUTHORITIES : List ℕ
+AUTHORITIES = [ 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 65, 117, 116, 104, 111, 114, 105, 116, 105, 101, 115 ]
+
+-- ctlogs
+abbrev pub CT : List ℕ
+CT = [ 99, 116, 108, 111, 103, 115 ]
+
+-- tlogs
+abbrev pub LOGS : List ℕ
+LOGS = [ 116, 108, 111, 103, 115 ]
+
+abbrev pub interval : Option Json → Bool → Option (ℕ × ℕ)
+interval none ct = none
+interval (some j) ct = elim (member_of START j) [
+  | some (String b) ↦ elim (bound b ct true) [
+      | none ↦ none
+      | some lo ↦ elim (member_of END j) [
+          | none ↦ some (lo, 18446744073709551615)
+          | some (String e) ↦ elim (bound e ct false) [
+              | none ↦ none
+              | some hi ↦ cond (leb lo hi) (some (lo, hi)) none
+            ]
+          | _ ↦ none
+        ]
+    ]
+  | _ ↦ none
+]
+
+abbrev pub choose : Option Json → ℕ → Option Json
+choose (some (Array a)) i = cond (ltb i (length (items a))) (get_elem? (items a) i) none
+choose _ _ = none
+
+abbrev pub named : Option Json → List ℕ → Bool
+named (some j) k = matches (member_of KEY_ID j) (base64 (sha256 k))
+named _ k = false
+
+abbrev pub public_key : Option Json → Bool → Log → Bool
+public_key (some j) ct key =
+  matches (member_of RAW j) (base64 key.key) &&
+  elim (interval (member_of VALID j) ct) [
+    | none ↦ false
+    | some t ↦ eqb t.0 key.start && eqb t.1 key.end
+  ]
+public_key _ _ _ = false
+
+abbrev pub log : Option Json → Bool → Log → Bool
+log (some j) ct key =
+  matches (member_of HASH j) SHA256 && named (member_of LOG_ID j) key.key
+  && public_key (member_of KEY j) ct key
+log _ _ _ = false
+
+-- A strict prefix would move the trust anchor. Check both ends.
+abbrev pub chain : List (List ℕ) → Items → Bool
+chain [] nil = true
+chain (c ∷ rest) (cons j js) = matches (member_of RAW j) (base64 c) && chain rest js
+chain _ _ = false
+
+abbrev pub certs : Option Json → List (List ℕ) → Bool
+certs (some j) cs = elim (member_of CERTS j) [
+  | some (Array a) ↦ leb 1 (length cs) && leb (length cs) 128 && chain cs a
+  | _ ↦ false
+]
+certs _ _ = false
+
+abbrev pub authority : Option Json → Authority → Bool
+authority (some j) ca =
+  certs (member_of CHAIN j) ca.chain && elim (interval (member_of VALID j) false) [
+    | none ↦ false
+    | some t ↦ eqb t.0 ca.start && eqb t.1 ca.end
+  ]
+authority _ _ = false
+
+abbrev pub anchored : Json → ℕ → ℕ → ℕ → Trust → Bool
+anchored j a c r t = matches (member_of MEDIA j) V1
+  && authority (choose (member_of AUTHORITIES j) a) t.authority
+  && log (choose (member_of CT j) c) true t.ct
+  && log (choose (member_of LOGS j) r) false t.log
+
+abbrev pub Selected : List ℕ → List ℕ → ℕ → ℕ → ℕ → Trust → Type 0
+Selected text origin a c r t =
+  (j : Json) × Strict text j × (anchored j a c r t ≡ true) × (t.origin ≡ origin)

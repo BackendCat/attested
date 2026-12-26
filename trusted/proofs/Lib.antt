@@ -1,0 +1,24 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+
+from Rattle.trusted.crate.needs use fraction-returns-clause-unnamed-2-goal
+from Rattle.x509.specs.Der use digits
+
+from Rattle.coilson.types use tree-Json-list-view-back as items-back
+from Rattle.trusted.crate.needs use select-returns-then-anchored-goal
+from std.Option use some_inj
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, items-back)
+
+pub fraction-returns-clause-unnamed-2 {𝓁} : fraction-returns-clause-unnamed-2-goal {𝓁}
+unfolding digits
+fraction-returns-clause-unnamed-2 known = grind
+
+pub select-returns-then-anchored {𝓁} : select-returns-then-anchored-goal {𝓁}
+select-returns-then-anchored known t h =
+  let j = known.in_ok-j.field-0 in
+  let ok = (known.strict-j.ensures.value j).0 known.in_ok-j.is in
+  let eq = some_inj.0 h in
+  (j, ok, cc (eq, known.anchored.ensures.value, known.if-anchored.is), cc (eq, known.origin_name.ensures.value))

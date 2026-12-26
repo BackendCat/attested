@@ -1,0 +1,17 @@
+use super::{bound, stamp};
+
+#[test]
+fn inclusive_bounds()
+    panics_only_if { ⊤ }
+{
+    let t = b"2022-12-31T23:59:59.999Z";
+    assert_eq!(bound(t, true, false), Some(1672531199999));
+    assert_eq!(bound(t, false, false), Some(1672531199));
+    assert_eq!(bound(t, false, true), Some(1672531200));
+    assert_eq!(stamp(b"1970-01-01T00:00:00Z"), Some(0));
+    assert_eq!(stamp(b"2000-02-29T00:00:00Z"), Some(951782400000));
+    assert!(stamp(b"2100-02-29T00:00:00Z").is_none());
+    assert!(stamp(b"2026-04-31T00:00:00Z").is_none());
+    assert!(stamp(b"2026-04-30T00:00:00.0x0Z").is_none());
+    assert!(stamp(b"2026-04-30T00:00:00+01:00").is_none());
+}

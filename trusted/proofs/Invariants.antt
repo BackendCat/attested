@@ -1,0 +1,8 @@
+from Prim.Native.Nat use ℕ
+from RattleOwnership.References use RefValue
+from Rattle.coilson.types use tree-Json as Json
+from std.List use List
+from native.List use length
+
+abbrev pub chain-size : RefValue (List (List ℕ)) → RefValue (List Json) → ℕ
+chain-size cs rows = length cs.now
