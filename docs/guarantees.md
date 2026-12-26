@@ -1,6 +1,6 @@
 # What attested promises
 
-The rows are about version 0.1.0. *Proof*: Rattle's prover checked the contract that is named, for every input. *Tests* are in `tests/`. The
+The rows are about version 0.1.1. *Proof*: Rattle's prover checked the contract that is named, for every input. *Tests* are in `tests/`. The
 contracts are clauses in `src/` folders and definitions in `specs/` folders, written in AnTT.
 
 Most contracts say "if it is a yes, then ...". A program that refuses everything keeps them all. So that a good file is taken has a row of its own, and
