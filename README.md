@@ -8,6 +8,8 @@ To use it in your own Rattle project, copy the [complete example](docs/first-use
 In a proved [Rattle](https://github.com/anthropics/rattle) build, a yes applies to the bytes read and every condition marked `asked`.
 The proof also rules out a successful check with an unknown flag, a repeated flag or both `--tag` and `--ref`.
 It says nothing about whether the file is safe.
+Check the file name and processor separately. The same workflow can sign several downloads for one tag.
+This version needs public repositories and [Rekor v1 records](docs/formats.md). Refresh the [trusted keys](docs/root.md) with each batch.
 
 [![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -16,7 +18,8 @@ It says nothing about whether the file is safe.
 
 ## Example
 
-The tag `v0.1.0` was checked. The commit was printed but **not asked** for.
+This example starts in a directory with the three files fetched in [Install](#install) and assumes `attested` is on your PATH.
+The command checks the tag `v0.1.0`. It labels the commit **not asked** because the command omits `--commit`.
 
 ```sh
 attested verify vintage-0.1.0-linux-x86_64.tar.gz --bundle record.json \
@@ -40,7 +43,8 @@ GitHub Actions signed a statement for this file.
 This tells which workflow signed the file, not whether the file is harmless.
 ```
 
-`asked` was compared with your question. `not asked` and `told` only show what the certificate says. For the next release,
+`asked` was compared with your question. `not asked` and `told` show details you did not require.
+The file name comes from the signed statement and the signing time from the public log. For the next release,
 download the new archive and fetch its record with the new archive's hash. Change the file name and `--tag` together.
 Keep `--repo` and `--workflow` fixed when checking releases from this workflow.
 
@@ -54,7 +58,12 @@ For these files set `file` as in [Download and check](docs/portable.md#download-
 
 ### Proved build
 
-Fetch the program, and look whether it starts:
+For a first download, the checksum beside the archive checks for damage. Both files come from the same place.
+To check who signed it, run just the first `curl` command without the trailing `&&`.
+Then run the `gh attestation verify` command at the end of this section before unpacking.
+Continue at `sha256sum` after verification succeeds.
+
+To download, check the checksum and start the program:
 
 <!-- script -->
 ```sh
@@ -94,19 +103,19 @@ gets the record too:
 
 ```sh
 gh attestation download vintage-0.1.0-linux-x86_64.tar.gz --repo BackendCat/vintage
-gh attestation trusted-root > trusted_root.jsonl
+gh attestation trusted-root > trusted_root.new && mv trusted_root.new trusted_root.jsonl
 ```
 
 Then say `--bundle sha256:*.jsonl --root trusted_root.jsonl`. After that you can check on a computer without a network.
 
-A program can't vouch for itself, so check your first copy with gh, in the folder where you began, and later ones with the copy that you have:
+To verify your first copy with GitHub CLI (`gh`), run this in the folder where you downloaded the program:
 
 ```sh
 gh attestation verify attested-0.2.1-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.2.1
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
-[examples/gate](examples/gate/src/main.rt) is the check of an updater.
+[examples/gate](examples/gate/src/main.rt) shows how to check a file before installing an update.
 
 ## Take several downloads offline
 
@@ -177,8 +186,8 @@ This checks the bytes and the three conditions above. Check the platform separat
 | `--repo-id 1511986950` | a new owner of an old name. GitHub's number stays, and a first verdict shows it |
 | `--commit SHA` | a tag that was moved |
 
-`--repo` and one of `--tag` and `--ref` are required. About a third of the projects that were looked at build releases from a branch.
-Then the tag isn't in the certificate: ask for `--ref refs/heads/main`, and the verdict notes that an older release would pass too.
+`--repo` and one of `--tag` and `--ref` are required. If a release was built from a branch, the certificate names that branch.
+For a build from `main`, ask for `--ref refs/heads/main`, and the verdict notes that an older release would pass too.
 `--ref any` takes each tag and branch, but no pull request.
 
 The status is 0 for yes, 1 for refused, 2 if a file can't be read or the verdict can't be written, and 3 for a wrong call. `attested
