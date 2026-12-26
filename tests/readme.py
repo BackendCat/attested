@@ -7,6 +7,7 @@ Needs gh and a network. Also: the version is the same everywhere, and README.md 
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,7 @@ _, started, offline, by_curl, by_gh, _ = re.findall(r"```(?:sh|text)?\n(.*?)```"
 assert started == says and " ".join(ask.split()) in " ".join(by_curl.split()), "Install makes another call than the example shows"
 with tempfile.TemporaryDirectory() as folder:
     (Path(folder) / "attested").symlink_to(program)
-    (Path(folder) / "examples").symlink_to(top / "examples")
+    shutil.copytree(top / "examples", Path(folder) / "examples")
     done = subprocess.run(["bash", "-euc", offline], cwd=folder, check=True, capture_output=True, text=True)
     assert done.stdout == shown and not done.stderr, done
 
