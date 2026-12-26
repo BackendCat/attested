@@ -3,4 +3,29 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 
+from Rattle.sigstore.crate.needs use attestation_from-returns-goal, blob_from-returns-goal
+from Rattle.attested.specs use IsAttested, IsSigned
+from Rattle.attested.types use Trust, Evidence, BlobEvidence
+from Rattle.trusted.specs use Selected
+from std.Option use some_inj
+from std.Path use subst
+
 pub ruleset default_tactic = (auto, with_elements, with_lists)
+
+pub attestation_from-returns {𝓁} : attestation_from-returns-goal {𝓁}
+attestation_from-returns known e h =
+  let a = known.args in
+  subst (λ (p : Trust × Evidence).
+    Selected a.root.now a.origin.now a.a a.c a.r p.0 × IsAttested p.0 a.ask.now a.digest.now p.1)
+    (some_inj.0 h)
+    (known.select-trust.ensures.value _ known.in_ok-trust.is,
+     known.verify_attestation-evidence.ensures.value _ known.in_ok-evidence.is)
+
+pub blob_from-returns {𝓁} : blob_from-returns-goal {𝓁}
+blob_from-returns known e h =
+  let a = known.args in
+  subst (λ (p : Trust × BlobEvidence).
+    Selected a.root.now a.origin.now a.a a.c a.r p.0 × IsSigned p.0 a.who.now a.digest.now p.1)
+    (some_inj.0 h)
+    (known.select-trust.ensures.value _ known.in_ok-trust.is,
+     known.verify_blob-evidence.ensures.value _ known.in_ok-evidence.is)

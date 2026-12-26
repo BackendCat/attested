@@ -192,5 +192,33 @@ pub fn verify_blob(digest: &[u8; 32], text: &[u8], trust: &Trust, who: &Signer) 
     attested::verify_blob(digest, message(&j, trust)?, trust, who)
 }
 
+ghost { from Rattle.trusted.specs use Selected };
+
+/// The indices refer to certificateAuthorities, ctlogs and tlogs.
+/// Return the selected keys alongside the evidence.
+pub fn attestation_from(digest: &[u8; 32], text: &[u8], root: &[u8], origin: &[u8],
+                        a: usize, c: usize, r: usize, ask: &Asked) -> Option<(Trust, Evidence)>
+    ensures {
+        (e : _) → result ≡ Some e →
+        Selected root.now origin.now a c r e.0 × IsAttested e.0 ask.now digest.now e.1
+    }
+{
+    let trust = trusted::select(root, origin, a, c, r)?;
+    let evidence = verify_attestation(digest, text, &trust, ask)?;
+    Some((trust, evidence))
+}
+
+pub fn blob_from(digest: &[u8; 32], text: &[u8], root: &[u8], origin: &[u8],
+                 a: usize, c: usize, r: usize, who: &Signer) -> Option<(Trust, BlobEvidence)>
+    ensures {
+        (e : _) → result ≡ Some e →
+        Selected root.now origin.now a c r e.0 × IsSigned e.0 who.now digest.now e.1
+    }
+{
+    let trust = trusted::select(root, origin, a, c, r)?;
+    let evidence = verify_blob(digest, text, &trust, who)?;
+    Some((trust, evidence))
+}
+
 #[cfg(test)]
 mod tests;

@@ -9,6 +9,7 @@ rattle_library(
         "//entry",
         "//rekor",
         "//statement",
+        "//trusted",
         "//third_party/hognose/x509",
         "@matrix_client//third_party/coilson",
         "@passhash//hashing/sha256",
