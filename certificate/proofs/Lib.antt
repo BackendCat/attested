@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use List
+from std.Option use none, some
+from std.Path use refl, sym, ap, ◌≡◌
+from Rattle.certificate.specs use item, locate
+
+pub step : (m : ℕ) (b : List ℕ) (p end a z : ℕ) → 0 < m
+    → locate m b p end a z ≡
+      cond (eqb p end) (cond (eqb a z) none (some (a, z))) (elim (item b p end) [
+        | none ↦ none
+        | some x ↦ cond x.0 (cond (eqb a z) (locate (m - 1) b x.1 end p x.1) none)
+            (locate (m - 1) b x.1 end a z)
+      ])
+unfolding locate
+step zero _ _ _ _ _ h = absurd (omega h)
+step (suc m) b p end a z _ =
+  ap (λ t. cond (eqb p end) (cond (eqb a z) none (some (a, z))) (elim (item b p end) [
+    | none ↦ none
+    | some x ↦ cond x.0 (cond (eqb a z) (locate t b x.1 end p x.1) none)
+        (locate t b x.1 end a z)
+  ])) (let e : suc m - 1 ≡ m = omega in sym e)
+
+pub done : (m : ℕ) (b : List ℕ) (p end a z : ℕ) → m < 1 → locate m b p end a z ≡ none
+unfolding locate
+done zero _ _ _ _ _ _ = refl
+done (suc _) _ _ _ _ _ h = absurd (omega h)
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, step, done)

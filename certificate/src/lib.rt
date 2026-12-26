@@ -1,0 +1,111 @@
+//! The TBSCertificate signed by a certificate log, RFC 6962 section 3.2.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use x509::der::{is, tagged};
+
+const SCT_LIST: [u8; 12] = [6, 10, 43, 6, 1, 4, 1, 214, 121, 2, 4, 2];
+
+fn item(b: &[u8], p: usize, end: usize) -> Option<(bool, usize)>
+    requires { end ≤ length b.now }
+    ensures { result ≡ specs.item b.now p end }
+    ensures { (hit : Bool) (next : ℕ) → result ≡ Some (hit, next) → (p < next) × (next ≤ end) }
+{
+    let Some((start, next)) = tagged(b, 48, p, end) else {
+        return None;
+    };
+    let Some((_, oid_end)) = tagged(b, 6, start, next) else {
+        return None;
+    };
+    Some((is(b, start, oid_end, &SCT_LIST), next))
+}
+
+fn locate(b: &[u8], start: usize, end: usize) -> Option<(usize, usize)>
+    requires { start ≤ end × end ≤ length b.now }
+    ensures { result ≡ specs.locate (end - start + 1) b.now start end start start }
+    ensures { (a z : ℕ) → result ≡ Some (a, z) → (start ≤ a) × (a < z) × (z ≤ end) }
+{
+    let mut fuel = end - start + 1;
+    let mut p = start;
+    let mut a = start;
+    let mut z = start;
+    while fuel > 0 {
+        if p == end {
+            if a == z {
+                return None;
+            }
+            return Some((a, z));
+        }
+        let Some((hit, next)) = item(b, p, end) else {
+            return None;
+        };
+        if hit {
+            if a != z {
+                return None;
+            }
+            a = p;
+            z = next;
+        }
+        p = next;
+        fuel -= 1;
+    }
+    None
+}
+
+fn wrap(tag: u8, value: &[u8]) -> Option<Vec<u8>>
+    requires { (tag ≡ 48) ⊎ (tag ≡ 163) }
+    ensures { result ≡ specs.wrap tag value.now }
+{
+    if value.len() > 0xffff_ffff {
+        return None;
+    }
+    match exo_der_rt::encode(tag, value) {
+        Ok(der) => Some(der),
+        Err(_) => None,
+    }
+}
+
+fn rebuild(b: &[u8], body: usize, spki_end: usize, start: usize, end: usize, a: usize, z: usize)
+    -> Option<Vec<u8>>
+    requires { body ≤ spki_end × spki_end ≤ length b.now × start ≤ a × a < z × z ≤ end × end ≤ length b.now }
+    ensures { result ≡ specs.rebuild b.now body spki_end start end a z }
+    ensures bytes { (out : _) → result ≡ Some out → out ≡ specs.precertificate b.now body spki_end start end a z }
+{
+    let mut kept = Vec::new();
+    kept.extend_from_slice(&b[start..a]);
+    kept.extend_from_slice(&b[z..end]);
+    let Some(extensions) = wrap(48, &kept) else {
+        return None;
+    };
+    let Some(explicit) = wrap(163, &extensions) else {
+        return None;
+    };
+    let mut tbs = Vec::new();
+    tbs.extend_from_slice(&b[body..spki_end]);
+    tbs.extend_from_slice(&explicit);
+    wrap(48, &tbs)
+}
+
+/// DER of the TBSCertificate without its embedded SCT list.
+/// This reconstructs the signed bytes. It does not authenticate them.
+pub fn without_sct(b: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ specs.without_sct b.now }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return None;
+    };
+    let Some((body, _)) = tagged(b, 48, c.tbs.0, c.tbs.1) else {
+        return None;
+    };
+    if body > c.key_bits.1 {
+        return None;
+    }
+    let Some((a, z)) = locate(b, c.exts.0, c.exts.1) else {
+        return None;
+    };
+    rebuild(b, body, c.key_bits.1, c.exts.0, c.exts.1, a, z)
+}
+
+#[cfg(test)]
+mod tests;

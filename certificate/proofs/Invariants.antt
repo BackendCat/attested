@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ◌≤◌, ◌+◌, ◌-◌, ◌≡◌
+from Rattle.certificate.crate.given use locate-given
+from Rattle.certificate.specs use locate as scan
+
+abbrev pub locate {𝓁} : locate-given {𝓁, _}
+locate = record {
+  loop-fuel = λ now.
+    (now.start ≤ now.a) × (now.a ≤ now.z) × (now.z ≤ now.p) × (now.p ≤ now.end)
+    × (scan now.fuel now.b.now now.p now.end now.a now.z
+       ≡ scan (now.end - now.start + 1) now.b.now now.start now.end now.start now.start);
+  loop-fuel-measure = λ now. now.fuel;
+}

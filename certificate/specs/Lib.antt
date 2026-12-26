@@ -1,0 +1,67 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from Rattle.x509.specs.Der use is, slice, tagged
+from Rattle.x509.specs.Cert use cert
+from Rattle.exo_der_rt.specs use encode
+
+-- RFC 6962 section 3.3. Compare the complete DER identifier at the
+-- start of an Extension. Its value may itself contain these bytes.
+abbrev pub sct_list : List ℕ
+sct_list = [ 6, 10, 43, 6, 1, 4, 1, 214, 121, 2, 4, 2 ]
+
+abbrev pub item : List ℕ → ℕ → ℕ → Option (Bool × ℕ)
+item b p end = elim (tagged b 48 p end) [
+  | none ↦ none
+  | some x ↦ elim (tagged b 6 x.0 x.1) [
+      | none ↦ none
+      | some oid ↦ some (is b x.0 oid.1 sct_list, x.1)
+    ]
+]
+
+-- A nonempty interval names the only SCT list seen so far.
+unfoldable pub locate : ℕ → List ℕ → (p end a z : ℕ) → Option (ℕ × ℕ)
+locate zero _ _ _ _ _ = none
+locate (suc fuel) b p end a z =
+  cond (eqb p end) (cond (eqb a z) none (some (a, z))) (elim (item b p end) [
+    | none ↦ none
+    | some x ↦ cond x.0 (cond (eqb a z) (locate fuel b x.1 end p x.1) none)
+        (locate fuel b x.1 end a z)
+  ])
+
+-- DER, X.690 section 10.1. The writer has a four-octet length limit.
+abbrev pub wrap : ℕ → List ℕ → Option (List ℕ)
+wrap t v = cond (ltb (length v) 4294967296) (some (encode t v)) none
+
+-- RFC 6962 section 3.2. Keep the original octets on either side of
+-- the extension. Only its three enclosing headers are written anew.
+abbrev pub rebuild : List ℕ → (body spki_end start end a z : ℕ) → Option (List ℕ)
+rebuild b body spki_end start end a z =
+  elim (wrap 48 (slice b start a ++ slice b z end)) [
+    | none ↦ none
+    | some extensions ↦ elim (wrap 163 extensions) [
+        | none ↦ none
+        | some explicit ↦ wrap 48 (slice b body spki_end ++ explicit)
+      ]
+  ]
+
+abbrev pub without_sct : List ℕ → Option (List ℕ)
+without_sct b = elim (cert b) [
+  | none ↦ none
+  | some c ↦ elim (tagged b 48 c.tbs.0 c.tbs.1) [
+      | none ↦ none
+      | some t ↦ cond (leb t.0 c.key_bits.1)
+          (elim (locate (c.exts.1 - c.exts.0 + 1) b c.exts.0 c.exts.1 c.exts.0 c.exts.0) [
+            | none ↦ none
+            | some x ↦ rebuild b t.0 c.key_bits.1 c.exts.0 c.exts.1 x.0 x.1
+          ]) none
+    ]
+]
+
+-- The three lengths belong to Extensions, its explicit tag, and TBSCertificate.
+abbrev pub precertificate : List ℕ → (body spki_end start end a z : ℕ) → List ℕ
+precertificate b body spki_end start end a z =
+  encode 48 (slice b body spki_end ++ encode 163 (encode 48 (slice b start a ++ slice b z end)))
