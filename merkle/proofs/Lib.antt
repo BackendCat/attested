@@ -1,0 +1,31 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.merkle.specs.Split use grow
+from native.Bool use ltb
+from std.Bool use cond
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.merkle.specs use root
+from Rattle.merkle.specs.Path use exact
+from Rattle.merkle.crate.needs use root-returns-clause-path-goal
+
+pub first : (n k : ℕ) → grow 0 n k ≡ k
+unfolding grow
+first n k = refl
+
+pub next : (f n k : ℕ) → 0 < f → grow f n k ≡ cond (ltb (k + k) n) (grow (f - 1) n (k + k)) k
+unfolding grow
+next zero _ _ h = absurd (omega h)
+next (suc f) n k _ = ap (λ t. cond (ltb (k + k) n) (grow t n (k + k)) k) omega
+
+pub ruleset default_tactic = (auto, with_lists, first, next)
+
+pub root-returns-clause-path {𝓁} : root-returns-clause-path-goal {𝓁}
+root-returns-clause-path known r =
+  let a = known.args in
+  let same : known.walk.result ≡ root a.index a.size a.path.now a.entry.now =
+    grind (auto, with_lists) in
+  let iff = exact a.index a.size a.path.now a.entry.now r in
+  (λ h. iff.0 (sym same ∙ h), λ h. same ∙ iff.1 h)

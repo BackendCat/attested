@@ -1,0 +1,22 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌/◌
+from native.List use length, take, drop
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌, refl
+from Rattle.sha256.specs use bytes_of_words, compress, hash_blocks, initial, padding, sha256
+
+compressed : (state block : List ℕ) → length (bytes_of_words (compress state block)) ≡ 32
+unfolding bytes_of_words compress
+compressed state block = refl
+
+blocks : (n : ℕ) (state b : List ℕ) → length (bytes_of_words state) ≡ 32
+    → length (bytes_of_words (hash_blocks state b n)) ≡ 32
+unfolding hash_blocks
+blocks zero state b h = h
+blocks (suc n) state b _ =
+  blocks n (compress state (take 64 b)) (drop 64 b) (compressed state (take 64 b))
+
+pub width : (b : List ℕ) → length (sha256 b) ≡ 32
+unfolding sha256 bytes_of_words initial
+width b =
+  let padded = b ++ padding (length b) in
+  blocks (length padded / 64) initial padded refl

@@ -1,0 +1,9 @@
+from Prim.Native.Nat use ℕ
+from RattleOwnership.References use RefValue
+from std.List use List
+
+abbrev pub grow-size : ℕ → ℕ → ℕ → ℕ
+grow-size fuel n k = fuel
+
+abbrev pub walk-size : ℕ → ℕ → RefValue (List (List ℕ)) → List ℕ → ℕ
+walk-size index size path start = size

@@ -1,0 +1,65 @@
+//! Inclusion paths in a SHA-256 log, RFC 6962 section 2.1.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { use Rattle.merkle.specs.Split as cut };
+ghost { use Rattle.merkle.specs.Tree as tree };
+
+fn grow(fuel: usize, n: usize, k: usize) -> usize
+    requires { 0 < k × k < n }
+    ensures { result ≡ cut.grow fuel n k }
+    ensures { 0 < result × result < n }
+{
+    if fuel == 0 || k >= n - k {
+        return k;
+    }
+    grow(fuel - 1, n, k + k)
+}
+
+fn parent(left: &[u8], right: &[u8]) -> [u8; 32]
+    ensures { result ≡ tree.node specs.log left.now right.now }
+{
+    let mut input = vec![1u8];
+    input.extend_from_slice(left);
+    input.extend_from_slice(right);
+    sha256::sha256(&input)
+}
+
+fn walk(index: usize, size: usize, path: &[Vec<u8>], start: [u8; 32]) -> Option<[u8; 32]>
+    ensures { result ≡ specs.walk index size path.now start }
+{
+    let [top, rest @ ..] = path else {
+        if size == 1 && index == 0 {
+            return Some(start);
+        }
+        return None;
+    };
+    if size <= 1 || top.len() != 32 {
+        return None;
+    }
+    let k = grow(size, size, 1);
+    if index < k {
+        let Some(left) = walk(index, k, rest, start) else {
+            return None;
+        };
+        return Some(parent(&left, top));
+    }
+    let Some(right) = walk(index - k, size - k, rest, start) else {
+        return None;
+    };
+    Some(parent(top, &right))
+}
+
+/// Siblings are in root-to-leaf order. Reverse the wire path once at input.
+pub fn root(index: usize, size: usize, path: &[Vec<u8>], entry: &[u8]) -> Option<[u8; 32]>
+    ensures { result ≡ specs.root index size path.now entry.now }
+    ensures path { (r : _) → (result ≡ Some r) ↔ tree.Climbs specs.log size index size path.now (tree.leaf specs.log entry.now) r }
+{
+    let mut input = vec![0u8];
+    input.extend_from_slice(entry);
+    walk(index, size, path, sha256::sha256(&input))
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,36 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
+from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.Nat use pow-succ'
+from std.Bool use Bool, cond, true, false
+from std.Path use refl, ◌≡◌
+
+-- RFC 6962 section 2.1. For n > 1 the cut is a power of two below
+-- n whose next power is at least n.
+unfoldable pub grow : (fuel n k : ℕ) → ℕ
+grow zero n k = k
+grow (suc f) n k = cond (ltb (k + k) n) (grow f n (k + k)) k
+
+abbrev pub split : ℕ → ℕ
+split n = grow n n 1
+
+abbrev pub Power : ℕ → Type 0
+Power k = (e : ℕ) × (k ≡ 2 ^ e)
+
+abbrev pub Cut : ℕ → ℕ → Type 0
+Cut n k = (0 < k) × (k < n) × (n ≤ k + k) × Power k
+
+twice : (k : ℕ) → Power k → Power (k + k)
+twice k (e, h) = (suc e, omega (h, pow-succ' 2 e))
+
+greatest : (f n k : ℕ) → 0 < k → k < n → n ≤ k + f → Power k → Cut n (grow f n k)
+unfolding grow
+greatest zero n k pos low fits power = absurd (omega (low, fits))
+greatest (suc f) n k pos low fits power = next (ltb (k + k) n) refl
+    (λ h. greatest f n (k + k) (omega pos) h (omega (pos, fits)) (twice k power))
+  where
+    next : (b : Bool) → ltb (k + k) n ≡ b → (k + k < n → Cut n (grow f n (k + k))) → Cut n (cond b (grow f n (k + k)) k)
+    next true h ih = ih ((ltb-eq-true_iff _ _).0 h)
+    next false h _ = (pos, low, (ltb-eq-false_iff _ _).0 h, power)
+
+pub bounds : (m : ℕ) → Cut (suc (suc m)) (split (suc (suc m)))
+bounds m = greatest (suc (suc m)) (suc (suc m)) 1 omega omega omega (0, refl)
