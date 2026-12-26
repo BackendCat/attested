@@ -37,8 +37,20 @@ pub fn unsupported(j: &Json) -> Option<String> {
                 return Some(String::from("this is an entry of Rekor v2, Sigstore's new log. This version checks only Rekor v1, gh checks both"));
             }
         }
+        if is_new_tree(entry) {
+            return Some(String::from("this is in a tree of rekor.sigstore.dev that this version doesn't know. Sigstore may have begun a new one: look for a newer version of attested. gh can check this one"));
+        }
     }
     None
+}
+
+/// Only for the reason. Which tree counts is decided with the signature on it.
+fn is_new_tree(entry: &Json) -> bool {
+    let Some(proof) = entry.get("inclusionProof") else { return false; };
+    let Some(checkpoint) = proof.get("checkpoint") else { return false; };
+    let Some(Json::String(note)) = checkpoint.get("envelope") else { return false; };
+    let note = note.as_bytes();
+    note.starts_with(b"rekor.sigstore.dev - ") && !note.starts_with(super::ORIGIN) && !note.starts_with(super::RETIRED)
 }
 
 pub fn is_release(j: &Json) -> bool {

@@ -197,7 +197,7 @@ fn records(root: &[u8]) -> Result<Records, String> {
             return Ok(Records { authorities: cas.len(), logs: ct.len(), log });
         }
     }
-    Err(String::from("no line of it is for Sigstore's public instance, rekor.sigstore.dev"))
+    Err(String::from("no line of it has the key of rekor.sigstore.dev that this version knows"))
 }
 
 fn pinned(retired: bool) -> &'static [u8]

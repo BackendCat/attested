@@ -180,6 +180,8 @@ for field in "canonicalizedBody", "integratedTime", "logIndex", "inclusionPromis
 for hashes in 64, 65:
     edited(bundle, first, lambda v: entry(v)["inclusionProof"].update(hashes=[base64.b64encode(bytes(32)).decode()] * hashes))
     check(1, *TAG)
+edited(bundle, first, lambda v: entry(v)["inclusionProof"]["checkpoint"].update(envelope="rekor.sigstore.dev - 99\n1\nAA==\n\n"))
+check(1, *TAG, reason="newer version of attested")
 edited(bundle, first, lambda v: v["dsseEnvelope"].update(payload=base64.b64encode(b"[" * 3000 + b"]" * 3000).decode()))
 check(1, *TAG)
 bundle.write_bytes(first)
