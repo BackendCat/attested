@@ -1,0 +1,39 @@
+#!/bin/bash
+# Collect public records on a connected machine. Verify on the destination.
+set -euo pipefail
+usage() {
+    echo 'usage: attested-batch fetch OWNER/REPO FILE...
+       attested-batch verify OWNER/REPO ROOT TAG WORKFLOW COMMIT FILE...' >&2
+    exit 3
+}
+(( $# >= 3 )) || usage
+mode=$1 repo=$2
+shift 2
+[[ $repo =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$ && ${repo#*/} != . && ${repo#*/} != .. ]] || usage
+case $mode in
+    fetch)
+        temp=
+        trap 'if [[ -n $temp ]]; then rm -f -- "$temp"; fi' EXIT
+        for file do
+            [[ -f $file ]] || { printf 'expected a regular file: %q\n' "$file" >&2; exit 2; }
+            digest=$(sha256sum <"$file")
+            temp=$(mktemp -- "$file.attestation.XXXXXXXX")
+            curl -qfsS --max-filesize 1048576 "https://api.github.com/repos/$repo/attestations/sha256:${digest%% *}" >"$temp"
+            [[ -s $temp ]] || { echo 'empty answer' >&2; exit 2; }
+            ln -T -- "$temp" "$file.attestation.json"
+            rm -f -- "$temp"
+            temp=
+        done ;;
+    verify)
+        (( $# >= 5 )) || usage
+        root=$1 tag=$2 workflow=$3 commit=$4
+        shift 4
+        here=$(dirname "$(readlink -f "$0")")
+        for file do
+            [[ -f $file && -f $file.attestation.json ]] || { printf 'missing file or record: %q\n' "$file" >&2; exit 2; }
+            printf 'Checking %q\n' "$file" >&2
+            "$here/attested" verify "$file" --bundle "$file.attestation.json" --repo "$repo" \
+                --root "$root" --tag "$tag" --workflow "$workflow" --commit "$commit"
+        done ;;
+    *) usage ;;
+esac

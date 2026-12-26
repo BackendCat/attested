@@ -25,6 +25,7 @@ mkdir "$work/empty" "$work/home"
 tar -xf "$assets/$name.tar.gz" -C "$work/empty"
 folder=$work/empty/$name
 cmp README.md "$folder/README.md"
+cmp attested-batch "$folder/attested-batch"
 cmp LICENSE "$folder/LICENSE"
 git ls-files -z docs | while IFS= read -r -d '' file; do cmp "$file" "$folder/$file"; done
 for project in bumpalo crossbeam fdlibm flume rustix; do

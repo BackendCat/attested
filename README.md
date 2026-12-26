@@ -47,16 +47,16 @@ Fetch the program, and look whether it starts:
 
 <!-- script -->
 ```sh
-curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.1.1/attested-0.1.1-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c attested-0.1.1-linux-x86_64.tar.gz.sha256 &&
-  tar -xf attested-0.1.1-linux-x86_64.tar.gz &&
-  cd attested-0.1.1-linux-x86_64 &&
+curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.2.0/attested-0.2.0-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c attested-0.2.0-linux-x86_64.tar.gz.sha256 &&
+  tar -xf attested-0.2.0-linux-x86_64.tar.gz &&
+  cd attested-0.2.0-linux-x86_64 &&
   ./attested --version
 ```
 
 <!-- output -->
 ```text
-attested 0.1.1
+attested 0.2.0
 ```
 
 The archive includes [the download, its record and a root for this offline check](examples/README.md).
@@ -91,11 +91,36 @@ Then say `--bundle sha256:*.jsonl --root trusted_root.jsonl`. After that you can
 A program can't vouch for itself, so check your first copy with gh, in the folder where you began, and later ones with the copy that you have:
 
 ```sh
-gh attestation verify attested-0.1.1-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.1.1
+gh attestation verify attested-0.2.0-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.2.0
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
 [examples/gate](examples/gate/src/main.rt) is the check of an updater.
+
+## Take several downloads offline
+
+Keep `attested-batch` beside `attested`. In a private staging directory on a connected
+machine, save one public GitHub response per file. No login is needed. This sends
+the repository and each SHA-256 to GitHub. A successful fetch alone proves nothing.
+
+```sh
+./attested-batch fetch OWNER/REPO linux.tar.gz wheels/*.whl
+```
+
+Take the files and their `.attestation.json` neighbors to the offline machine.
+Get the [trusted root](docs/root.md) separately. Supply the expected tag, workflow
+and full commit from your release policy. Use an explicit list if a missing file matters.
+
+```sh
+./attested-batch verify OWNER/REPO trusted_root.jsonl v1 release.yml "$commit" linux.tar.gz wheels/*.whl
+```
+
+Check the exit status of the **whole call** before installing anything. The Bash helper
+stops at the first failure. Earlier files may have passed. It checks only the paths you
+supply. It does not compare names with signed names. Fetch needs curl and GNU coreutils,
+requires room for a hard link and never replaces an existing record. Use a new directory
+for a retry. Verification makes no network calls. Tests cover the helper. The existing
+proofs cover the individual `attested verify` verdicts.
 
 ## In GitHub Actions
 
@@ -123,6 +148,7 @@ jobs:
           workflow: ci.yml
 ```
 
+This pinned Action checks one file with 0.1.0. For offline batches use the 0.2.0 CLI.
 The Action gets fresh [Sigstore keys](docs/root.md) with `gh attestation trusted-root` and puts the verdict in the job summary.
 If you omit `bundle`, it asks GitHub for a public record by file digest. Shared runners can hit the anonymous request limit.
 This checks the bytes and the three conditions above. Check the platform separately.
@@ -169,6 +195,7 @@ Not proved: that a good file is always taken, and that the reasons for a refusal
 
 ## Limits
 
+- On one Linux builder 200 offline checks of copies of the same 285 KiB release archive took 2.34 seconds. The loop and command used up to 20 MiB together.
 - Only build provenance (SLSA v1) of GitHub Actions, for public repositories. GitHub's record of a release names no workflow and is refused.
 - Not yet: Rekor v2, RFC 3161 timestamps, workflows of another repository. Each is refused by its name.
 - If Sigstore opens a new tree of its log, new releases need a new version of this program.

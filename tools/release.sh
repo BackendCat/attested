@@ -40,6 +40,7 @@ out=$(mktemp -d .scratch/pack.XXXXXXXX)
 trap 'rm -rf "${out:?}"' EXIT
 mkdir "$out/$name"
 install -m 755 "$program" "$out/$name/attested"
+install -m 755 attested-batch "$out/$name/attested-batch"
 tools/licenses.sh "${PASSHASH:-$libraries/passhash+}" "${RATCHET:-$libraries/ratchet+}" "${TREELOG:-$libraries/treelog+}" > "$out/$name/LICENSES-OF-OTHERS.txt"
 
 # Only tracked documents, linked files and example inputs belong in the archive.
