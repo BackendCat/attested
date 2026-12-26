@@ -36,8 +36,9 @@ GitHub Actions signed a statement for this file.
 This tells which workflow signed the file, not whether the file is harmless.
 ```
 
-`asked` was compared with your question. `not asked` and `told` only show what the certificate says. Keep the call in a script,
-and change only the tag for the next release.
+`asked` was compared with your question. `not asked` and `told` only show what the certificate says. For the next release,
+download the new archive and fetch its record with the new archive's hash. Change the file name and `--tag` together.
+Keep `--repo` and `--workflow` fixed when checking releases from this workflow.
 
 ## Install
 
