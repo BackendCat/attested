@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rattle_library(
+    name = "hashing",
+    deps = [
+        "@passhash//hashing/sha256",
+        "@rattle//library/std",
+    ],
+)

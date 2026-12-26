@@ -1,0 +1,12 @@
+from Prim.Native.Nat use ℕ
+pub from Rattle.sha256.specs use
+  after_whole, bytes_of_words, ch, compress, hash_whole, initial, maj, padding, schedule, sha256, sig0, sig1, sum0, sum1
+from Rattle.hashing.types use Parts
+from native.List use length
+from std.List use List
+from std.Path use ◌≡◌
+
+-- The whole blocks of the message are in the state, and the bytes after them wait.
+abbrev pub Holds : Parts → List ℕ → Type 0
+Holds p message =
+  (p.state ≡ hash_whole initial message) × (p.rest ≡ after_whole message) × (p.count ≡ length message)
