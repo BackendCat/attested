@@ -9,7 +9,7 @@ It says nothing about whether the file is safe.
 [![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[One download](#install) for x86-64 Linux, about 470 KB. [Fetch the record](#install) and [check which keys you trust](#whom-you-trust), or try the included files.
+[One static program](#install) for x86-64 Linux, about 470 KB. [Fetch the record](#install) and [check which keys you trust](#whom-you-trust), or try the included files.
 
 ## Example
 
