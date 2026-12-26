@@ -55,7 +55,7 @@ fn main() -> u8
     always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
     ensures io {
         result ≡ 0 → specs.IsQuestion this-call.inputs.arguments
-        ⊎ specs.IsSaid (specs.paths_in this-call.inputs.arguments) (specs.policy_in this-call.inputs.arguments) io.log
+        ⊎ (specs.Invocation this-call.inputs.arguments × specs.IsSaid (specs.paths_in this-call.inputs.arguments) (specs.policy_in this-call.inputs.arguments) io.log)
     }
 {
     if let Some(answer) = about_itself(&mut env::args()) {
@@ -103,7 +103,7 @@ fn options(args: &mut Args) -> Result<(OsString, OsString, OsString, Policy), St
     ensures {
         (a b r : _) (p : _) → result ≡ Ok (a, b, r, p) →
         (specs.paths_in args.old ≡ record { artifact = a; bundle = b; root = r })
-        × specs.IsPath a × specs.IsPath b × specs.IsPath r × (specs.policy_in args.old ≡ p)
+        × specs.IsPath a × specs.IsPath b × specs.IsPath r × (specs.policy_in args.old ≡ p) × specs.Invocation args.old
     }
 {
     let (Some(_program), Some(verb), Some(file)) = (args.next_bytes(), args.next_bytes(), args.next_bytes()) else {
@@ -128,6 +128,7 @@ fn flags(cursor: &mut Args) -> Result<(OsString, OsString, Policy), String>
         (b r : _) (p : _) → result ≡ Ok (b, r, p) →
         specs.IsPath b × specs.IsPath r × ((specs.options cursor.old).bundle ≡ Some b)
         × ((specs.options cursor.old).root ≡ r) × ((specs.options cursor.old).policy ≡ p)
+        × ((specs.options cursor.old).valid ≡ true)
     }
 {
     let mut bundle = None;

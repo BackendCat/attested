@@ -29,6 +29,7 @@ pub record Paths : Type 0 where
   pub root : List ℕ
 
 pub record Options : Type 0 where
+  pub valid : Bool
   pub bundle : Option (List ℕ)
   pub root : List ℕ
   pub policy : Policy
@@ -69,21 +70,47 @@ abbrev pub or_nothing : Option Wanted → Wanted
 or_nothing (Some wanted) = wanted
 or_nothing None = Exactly []
 
--- What the arguments ask for, if the program takes them. That it takes them all is
--- not claimed. Each option has one value. Without --tag and --ref the ref that is
--- asked for is empty, and no certificate has that.
+-- A flag takes exactly one value. A slot can be filled only once.
+-- --tag and --ref share a slot. The value checks are separate.
+abbrev pub free : {A : Type 0} → Option A → Bool
+free None = true
+free (Some _) = false
+
+abbrev pub require_free : Bool → Options → Options
+require_free true later = later
+require_free false later = record later { valid = false }
+
 abbrev pub scan : List (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option Wanted → Option (List ℕ) → Options
 scan (f ∷ v ∷ rest) bundle root repo repository_id workflow branch commit =
-  scan rest
-    (cond (same_flag f [ 45, 45, 98, 117, 110, 100, 108, 101 ]) (Some v) bundle)
-    (cond (same_flag f [ 45, 45, 114, 111, 111, 116 ]) (Some v) root)
-    (cond (same_flag f [ 45, 45, 114, 101, 112, 111 ]) (Some v) repo)
-    (cond (same_flag f [ 45, 45, 114, 101, 112, 111, 45, 105, 100 ]) (Some v) repository_id)
-    (cond (same_flag f [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ]) (Some (workflow_path v)) workflow)
-    (cond (same_flag f [ 45, 45, 116, 97, 103 ]) (Some (tagged v))
-      (cond (same_flag f [ 45, 45, 114, 101, 102 ]) (Some (read_ref v)) branch))
-    (cond (same_flag f [ 45, 45, 99, 111, 109, 109, 105, 116 ]) (Some v) commit)
-scan _ bundle root repo repository_id workflow branch commit = record {
+  let is_bundle = same_flag f [ 45, 45, 98, 117, 110, 100, 108, 101 ] in
+  let is_root = same_flag f [ 45, 45, 114, 111, 111, 116 ] in
+  let is_repo = same_flag f [ 45, 45, 114, 101, 112, 111 ] in
+  let is_repo_id = same_flag f [ 45, 45, 114, 101, 112, 111, 45, 105, 100 ] in
+  let is_workflow = same_flag f [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ] in
+  let is_tag = same_flag f [ 45, 45, 116, 97, 103 ] in
+  let is_ref = same_flag f [ 45, 45, 114, 101, 102 ] in
+  let is_commit = same_flag f [ 45, 45, 99, 111, 109, 109, 105, 116 ] in
+  require_free
+    (cond is_bundle (free bundle)
+     (cond is_root (free root)
+     (cond is_repo (free repo)
+     (cond is_repo_id (free repository_id)
+     (cond is_workflow (free workflow)
+     (cond is_tag (free branch)
+     (cond is_ref (free branch)
+     (cond is_commit (free commit)
+     false))))))))
+    (scan rest
+      (cond is_bundle (Some v) bundle)
+      (cond is_root (Some v) root)
+      (cond is_repo (Some v) repo)
+      (cond is_repo_id (Some v) repository_id)
+      (cond is_workflow (Some (workflow_path v)) workflow)
+      (cond is_tag (Some (tagged v))
+        (cond is_ref (Some (read_ref v)) branch))
+      (cond is_commit (Some v) commit))
+scan rest bundle root repo repository_id workflow branch commit = record {
+  valid = cond (free bundle || free repo || free branch) false (eqb (length rest) 0);
   bundle = bundle;
   root = defaulted root system_root;
   policy = record {
@@ -97,6 +124,13 @@ scan _ bundle root repo repository_id workflow branch commit = record {
 
 abbrev pub options : List (List ℕ) → Options
 options words = scan words None None None None None None None
+
+-- Exactly the verification verb, an artifact and a list of complete,
+-- recognized pairs. Bundle, repo and a single tag or ref are required.
+abbrev pub Invocation : List (List ℕ) → Type 0
+Invocation (_ ∷ verb ∷ _ ∷ words) =
+  (verb ≡ [ 118, 101, 114, 105, 102, 121 ]) × ((options words).valid ≡ true)
+Invocation _ = false ≡ true
 
 -- --version
 abbrev pub version : List ℕ

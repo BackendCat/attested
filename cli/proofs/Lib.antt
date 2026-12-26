@@ -154,6 +154,10 @@ flags-returns known b r p accepted =
   rw (sym final, known.in-Some-repo.is, known.in-Some-bundle.is, known.in-Some-branch.is)
     (grind only (with_lists, accepted, bundle, root.0, known.deref-2.ensures.value, found))
 
+vacant : {A : Type 0} (slot : Option A) → true ≡ elim slot [ Some _ ↦ false | None ↦ true ] → slot ≡ None
+vacant None _ = refl
+vacant (Some _) is = absurd (cc only is)
+
 pub flags-pairs-preserved {𝓁} : needs.flags-pairs-preserved-goal {𝓁}
 flags-pairs-preserved known =
   let value : known.to_vec.result ≡ known.in-Some-next_bytes.field-0.now =
@@ -161,7 +165,8 @@ flags-pairs-preserved known =
   let step : known.pairs.cursor ≡ [ 45, 45, 98, 117, 110, 100, 108, 101 ] ∷ known.to_vec.result ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq.ensures.value, known.if-eq.is, value, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw step at known.pairs.invariant
+  let empty = vacant known.pairs.bundle (sym known.if-is_none.is ∙ known.is_none.ensures.value) in
+  rw (step, empty) at known.pairs.invariant
 
 pub flags-pairs-preserved-2 {𝓁} : needs.flags-pairs-preserved-2-goal {𝓁}
 flags-pairs-preserved-2 known =
@@ -170,7 +175,8 @@ flags-pairs-preserved-2 known =
   let step : known.pairs.cursor ≡ [ 45, 45, 114, 111, 111, 116 ] ∷ known.to_vec-then-is_none.result ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq-in-Some.ensures.value, known.if-eq-in-Some.is, value, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw step at known.pairs.invariant
+  let empty = vacant known.pairs.root (sym known.if-is_none-then-eq.is ∙ known.is_none-then-eq.ensures.value) in
+  rw (step, empty) at known.pairs.invariant
 
 pub flags-pairs-preserved-3 {𝓁} : needs.flags-pairs-preserved-3-goal {𝓁}
 flags-pairs-preserved-3 known =
@@ -179,7 +185,8 @@ flags-pairs-preserved-3 known =
   let step : known.pairs.cursor ≡ [ 45, 45, 114, 101, 112, 111 ] ∷ known.to_vec-then-repository.result ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq-in-Some-2.ensures.value, known.if-eq-in-Some-2.is, value, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw step at known.pairs.invariant
+  let empty = vacant known.pairs.repo (sym known.if-is_none-then-eq-2.is ∙ known.is_none-then-eq-2.ensures.value) in
+  rw (step, empty) at known.pairs.invariant
 
 pub flags-pairs-preserved-4 {𝓁} : needs.flags-pairs-preserved-4-goal {𝓁}
 flags-pairs-preserved-4 known =
@@ -188,28 +195,32 @@ flags-pairs-preserved-4 known =
   let step : known.pairs.cursor ≡ [ 45, 45, 114, 101, 112, 111, 45, 105, 100 ] ∷ known.to_vec-then-decimal.result ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq-in-Some-3.ensures.value, known.if-eq-in-Some-3.is, value, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw step at known.pairs.invariant
+  let empty = vacant known.pairs.repository_id (sym known.if-is_none-then-eq-3.is ∙ known.is_none-then-eq-3.ensures.value) in
+  rw (step, empty) at known.pairs.invariant
 
 pub flags-pairs-preserved-5 {𝓁} : needs.flags-pairs-preserved-5-goal {𝓁}
 flags-pairs-preserved-5 known =
   let step : known.pairs.cursor ≡ [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ] ∷ known.in-Some-next_bytes.field-0.now ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq-in-Some-4.ensures.value, known.if-eq-in-Some-4.is, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw (step, sym known.workflow_path.ensures.value) at known.pairs.invariant
+  let empty = vacant known.pairs.workflow (sym known.if-is_none-then-eq-4.is ∙ known.is_none-then-eq-4.ensures.value) in
+  rw (step, empty, sym known.workflow_path.ensures.value) at known.pairs.invariant
 
 pub flags-pairs-preserved-6 {𝓁} : needs.flags-pairs-preserved-6-goal {𝓁}
 flags-pairs-preserved-6 known =
   let step : known.pairs.cursor ≡ [ 45, 45, 116, 97, 103 ] ∷ known.in-Some-next_bytes.field-0.now ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq-in-Some-5.ensures.value, known.if-eq-in-Some-5.is, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw (step, sym known.tag.ensures.value) at known.pairs.invariant
+  let empty = vacant known.pairs.branch-2 (sym known.if-is_none-then-eq-5.is ∙ known.is_none-then-eq-5.ensures.value) in
+  rw (step, empty, sym known.tag.ensures.value) at known.pairs.invariant
 
 pub flags-pairs-preserved-7 {𝓁} : needs.flags-pairs-preserved-7-goal {𝓁}
 flags-pairs-preserved-7 known =
   let step : known.pairs.cursor ≡ [ 45, 45, 114, 101, 102 ] ∷ known.in-Some-next_bytes.field-0.now ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq-in-Some-6.ensures.value, known.if-eq-in-Some-6.is, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw (step, sym known.read_ref.ensures.value) at known.pairs.invariant
+  let empty = vacant known.pairs.branch-2 (sym known.if-is_none-then-eq-6.is ∙ known.is_none-then-eq-6.ensures.value) in
+  rw (step, empty, sym known.read_ref.ensures.value) at known.pairs.invariant
 
 pub flags-pairs-preserved-8 {𝓁} : needs.flags-pairs-preserved-8-goal {𝓁}
 flags-pairs-preserved-8 known =
@@ -218,4 +229,5 @@ flags-pairs-preserved-8 known =
   let step : known.pairs.cursor ≡ [ 45, 45, 99, 111, 109, 109, 105, 116 ] ∷ known.to_vec-then-sha.result ∷ known.borrow-next_bytes-in-Some.new =
     grind only (with_lists, known.eq-in-Some-7.ensures.value, known.if-eq-in-Some-7.is, value, known.next_bytes.ensures.value,
       known.in-Some.is, known.next_bytes-value.ensures.value, known.in-Some-next_bytes.is) in
-  rw step at known.pairs.invariant
+  let empty = vacant known.pairs.commit (sym known.if-is_none-then-eq-7.is ∙ known.is_none-then-eq-7.ensures.value) in
+  rw (step, empty) at known.pairs.invariant
