@@ -292,6 +292,14 @@ fn release()
     let (_, result) = super::attestation_from(digest, tag, text, origin, 1, 1, 0, &ask).unwrap();
     assert_eq!(result.bundle.inclusion.index, 240878888);
     assert!(verify_attestation(digest, manual, &root, &ask).is_none());
+    let mut lines = manual.to_vec();
+    lines.extend_from_slice(b"\r\n{}\n");
+    assert!(super::verify_lines(digest, &lines, &root, &ask).is_none());
+    lines.extend_from_slice(tag);
+    let from_lines = super::verify_lines(digest, &lines, &root, &ask).unwrap();
+    assert_eq!(from_lines.bundle.inclusion.time, 1798238523);
+    lines.push(10);
+    assert!(super::verify_lines(digest, &lines, &root, &ask).is_some());
     ask.branch = None;
     assert!(verify_attestation(digest, manual, &root, &ask).is_some());
     let mut joined = tag.to_vec();
