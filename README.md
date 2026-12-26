@@ -51,17 +51,14 @@ Keep `--repo` and `--workflow` fixed when checking releases from this workflow.
 ## Install
 
 The proved build is for x86-64 Linux with AVX2.
-[Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
+For Mac, ARM Linux and older PCs, [check for an optional download](docs/portable.md#download-and-check).
 Unproved means this build lacks Rattle's compiler proof.
-For these files set `file` as in [Download and check](docs/portable.md#download-and-check), then run
-`gh attestation verify "$file" --repo BackendCat/attested --source-ref refs/tags/v0.2.2 --signer-workflow BackendCat/attested/.github/workflows/unproved.yml`.
 
 ### Proved build
 
 For a first download, the checksum beside the archive checks for damage. Both files come from the same place.
-To check who signed it, run just the first `curl` command without the trailing `&&`.
-Then run the `gh attestation verify` command at the end of this section before unpacking.
-Continue at `sha256sum` after verification succeeds.
+To check the tag and signing workflow before unpacking, run the first `curl` without
+the trailing `&&`. Run the `gh attestation verify` command below. Continue at `sha256sum` only if it succeeds.
 
 To download, check the checksum and start the program:
 
@@ -111,7 +108,8 @@ Then say `--bundle sha256:*.jsonl --root trusted_root.jsonl`. After that you can
 To verify your first copy with GitHub CLI (`gh`), run this in the folder where you downloaded the program:
 
 ```sh
-gh attestation verify attested-0.2.2-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.2.2
+gh attestation verify attested-0.2.2-linux-x86_64.tar.gz --repo BackendCat/attested \
+  --source-ref refs/tags/v0.2.2 --signer-workflow BackendCat/attested/.github/workflows/release.yml
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
@@ -136,8 +134,8 @@ and full commit from your release policy. Use an explicit list if a missing file
 ```
 
 Wait for the **whole call** to exit with status 0 before installing anything.
-Keep the staging directory unchanged during each call. Both commands check all
-listed downloads before the first request or verdict. They reject missing files,
+Keep the staging directory unchanged during each call.
+Before any request or verdict, both commands reject missing downloads,
 line breaks in paths and repeated files, including links to the same file.
 `-` names a file. Listing both `-` and `./-` gives status 3.
 
