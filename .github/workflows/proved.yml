@@ -44,8 +44,8 @@ jobs:
           bazel build --jobs=4 --local_resources=memory=12288 //...
           bazel test --jobs=4 --local_resources=memory=12288 //...
 
-      - name: Archive of the program from the proved build
-        run: tools/release.sh "$VERSION" bazel-bin/cli/attested_cli
+      - name: Pack twice and try the example in an empty folder
+        run: tests/archive.sh "$VERSION" bazel-bin/cli/attested_cli
 
       # Before a program by others runs here, since that could change the archive. A test that fails later still ends this job,
       # and then nothing is signed.
