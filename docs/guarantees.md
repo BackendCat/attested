@@ -80,4 +80,6 @@ All of these are in one theorem, `IsAttested` in `parts/attested/specs`, about t
   warning comes. If Sigstore withdraws a key, an old root file goes on trusting it.
 - **That the file stays as it was checked.** Check it in a folder where only you can write, and install that copy.
 - **That a project is the one you mean.** Take OWNER/NAME from the project's page, not from the message that sent you the file.
+- **That a pipe keeps the status.** `attested verify .. | tee log && install ..` installs after a refusal, since the shell takes the status of `tee`. Say
+  `set -o pipefail` in such a script.
 - **Reasons.** No proof covers them. If one looks wrong, compare with `gh attestation verify`.

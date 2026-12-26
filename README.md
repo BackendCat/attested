@@ -6,7 +6,7 @@ Actions signed. That a yes is about your file and your question is proved.
 [![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-One static program for x86-64 Linux, about 460 KB. The records come with [gh](https://cli.github.com), or with curl and no login. Checking
+One static program for x86-64 Linux, about 470 KB. The records come with [gh](https://cli.github.com), or with curl and no login. Checking
 needs neither, and no network.
 
 ## Example
