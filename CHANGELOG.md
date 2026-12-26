@@ -2,7 +2,10 @@
 
 ## 0.1.1 - 2026-12-26
 
-The archive includes the README, its documents and an offline example. Verify the vintage 0.1.0 download against its GitHub record and the Sigstore root from the day it was signed. See examples/README.md. Nothing in the program changed.
+The archive includes the README, its documents and an offline example. Verify the vintage 0.1.0 download against its GitHub record and the Sigstore root from the day it was signed. See examples/README.md.
+
+Attested now uses passhash for file and certificate digests. The verification rules stay the same.
+Use passhash 0.3.0 and Ratchet 0.4.1 in the root module.
 
 ## 0.1.0 - 2026-12-26
 

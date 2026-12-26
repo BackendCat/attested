@@ -12,10 +12,10 @@ bazel_dep(name = "attested")
 git_override(module_name = "attested", remote = "https://github.com/BackendCat/attested.git", tag = "v0.1.1")
 
 bazel_dep(name = "passhash")
-git_override(module_name = "passhash", remote = "https://github.com/BackendCat/passhash.git", tag = "v0.2.0")
+git_override(module_name = "passhash", remote = "https://github.com/BackendCat/passhash.git", tag = "v0.3.0")
 
 bazel_dep(name = "ratchet")
-git_override(module_name = "ratchet", remote = "https://github.com/BackendCat/ratchet.git", tag = "v0.2.0")
+git_override(module_name = "ratchet", remote = "https://github.com/BackendCat/ratchet.git", commit = "e320c70d620b98b5526a4dc93f07e94832b7fdd8")  # v0.4.1
 
 bazel_dep(name = "treelog")
 git_override(module_name = "treelog", remote = "https://github.com/BackendCat/treelog.git", tag = "v0.1.0")

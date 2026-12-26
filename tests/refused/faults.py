@@ -68,8 +68,8 @@ FAULTS = [
      "if !fresh(key.as_bytes(), tail) || !unique(child) {", "if !unique(child) {", "unique"),
     ("an authority past its end", "parts/trusted", "lib.rt",
      "&& start == ca.start && end == ca.end", "&& start == ca.start && end <= ca.end", "authority"),
-    ("the hash forgets how long the file is", "hashing", "lib.rt",
-     "last_blocks(&parts.rest, parts.count)", "last_blocks(&parts.rest, parts.rest.len())", "finish"),
+    ("hash the whole buffer after a short read", "cli", "main.rt",
+     "hashing::add(parts, block.split_at(count).0)", "hashing::add(parts, &block)", "hash_to_end"),
 ]
 TARGET = {"cli": "attested_cli"}
 

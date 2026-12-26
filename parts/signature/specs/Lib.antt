@@ -4,7 +4,7 @@ from std.Bool use Bool, cond, false
 from std.List use List
 from std.Option use Option, none, some
 from native.Bool use eqb
-from Rattle.crypto.specs.Sha512 use sha384
+from Rattle.sha2_512.specs use sha384
 from Rattle.sha256.specs use sha256
 
 abbrev pub pair : Which → Point → List ℕ → Option (List ℕ × List ℕ) → Bool
