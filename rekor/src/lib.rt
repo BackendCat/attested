@@ -1,0 +1,50 @@
+//! A Rekor v1 signed entry timestamp binds the body and global index.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use entry::{base64, hex, join};
+use envelope::decimal;
+use x509::der::tagged;
+
+fn promise(body: &[u8], time: u64, key: &[u8], place: usize) -> Vec<u8>
+    ensures { result ≡ specs.promise body.now time key.now place }
+{
+    let a = join(b"{\"body\":\"", &base64(body), b"\",\"integratedTime\":");
+    let b = join(&a, &decimal(time as usize), b",\"logID\":\"");
+    let c = join(&b, &hex(&sha256::sha256(key)), b"\",\"logIndex\":");
+    join(&c, &decimal(place), b"}")
+}
+
+fn signs(key: &[u8], message: &[u8], sig: &[u8]) -> bool
+    ensures { result ≡ specs.signs key.now message.now sig.now }
+{
+    let Some((s, e)) = tagged(key, 48, 0, key.len()) else {
+        return false;
+    };
+    let Some((_, a)) = tagged(key, 48, s, e) else {
+        return false;
+    };
+    let Some((_, j)) = x509::der::bits(key, a, e) else {
+        return false;
+    };
+    let kind = x509::cert::key_kind(key, s, a);
+    if kind == 0 || j != e {
+        return false;
+    }
+    let alg = if kind == 3 { 5 } else { 4 };
+    promise::signature(key, alg, message, sig)
+}
+
+/// Use the global log index here. The path has its own index within a tree.
+pub fn timestamp(body: &[u8], time: u64, place: usize, key: &[u8], start: u64, end: u64, sig: &[u8]) -> bool
+    ensures { result ≡ specs.timestamp body.now time place key.now start end sig.now }
+{
+    if time < start || time > end {
+        return false;
+    }
+    signs(key, &promise(body, time, key, place), sig)
+}
+
+#[cfg(test)]
+mod tests;
