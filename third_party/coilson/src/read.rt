@@ -1,9 +1,10 @@
+// Changed the crate name to attested_coilson.
 //! Reading. Each function gives what it read and the text that follows, or `None` if the text doesn't fit.
 
 use crate::number;
 use crate::tree::Json;
 
-ghost { use Rattle.coilson.specs.Read as twin };
+ghost { use Rattle.attested_coilson.specs.Read as twin };
 ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
 
 /// How deep arrays and objects may nest, so that a hostile text can't use up the stack.

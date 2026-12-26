@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌-◌, ◌<◌
-from Rattle.coilson.types use
+from Rattle.attested_coilson.types use
   Array, Object, tree-Json as Json,
   tree-Json-Object-pair as Member, tree-Json-Object-pair-list as Members,
   tree-Json-Object-pair-list-back as pairs, tree-Json-list-back as items,

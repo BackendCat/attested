@@ -1,7 +1,8 @@
+-- Changed the crate name to attested_coilson.
 -- What integers and finite floats are written as is a JSON number.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.coilson.specs.Number use
+from Rattle.attested_coilson.specs.Number use
     IsNumber, after_digits, after_exponent, after_fraction, after_whole, nearest, skip_digits, then,
     without_minus
 from Rattle.core.specs.Numbers.Decimal use AreDigits, digit, digits_within, of_integer, of_natural

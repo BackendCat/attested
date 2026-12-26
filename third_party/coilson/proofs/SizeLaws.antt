@@ -1,9 +1,10 @@
+-- Changed the crate name to attested_coilson.
 -- What a tree holds is smaller than the tree.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.coilson.crate.invariants.Loops use MembersFitIn
-from Rattle.coilson.crate.invariants.Sizes use size, size_of_items, size_of_members
-from Rattle.coilson.types use
+from Rattle.attested_coilson.crate.invariants.Loops use MembersFitIn
+from Rattle.attested_coilson.crate.invariants.Sizes use size, size_of_items, size_of_members
+from Rattle.attested_coilson.types use
     Array, Object, tree-Json as Json, tree-Json-Object-pair-list-back as Members-back,
     tree-Json-list-back as Items-back
 from native.List use get_elem?

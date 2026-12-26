@@ -6,7 +6,7 @@ from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 from Rattle.trusted.crate.needs use fraction-returns-clause-unnamed-2-goal
 from Rattle.x509.specs.Der use digits
 
-from Rattle.coilson.types use tree-Json-list-view-back as items-back
+from Rattle.attested_coilson.types use tree-Json-list-view-back as items-back
 from Rattle.trusted.crate.needs use select-returns-then-anchored-goal
 from std.Option use some_inj
 

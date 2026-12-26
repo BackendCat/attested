@@ -1,8 +1,9 @@
+-- Changed the crate name to attested_coilson.
 -- Reading a string gives back what was escaped.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.coilson.specs.Read use four_digits, hex_digit as value_of, onto, string, unicode
-from Rattle.coilson.specs.Write use escaped, escaped_all, hex_digit
+from Rattle.attested_coilson.specs.Read use four_digits, hex_digit as value_of, onto, string, unicode
+from Rattle.attested_coilson.specs.Write use escaped, escaped_all, hex_digit
 from native.List use length, length-append
 from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
 from std.Option use some

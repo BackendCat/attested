@@ -1,15 +1,21 @@
-# Changed from the original: the other packages here may use it.
+# Changed from the original to expose the library under a distinct crate name.
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
 package(default_visibility = ["//visibility:public"])
 
 rattle_library(
-    name = "coilson",
+    name = "attested_coilson",
     deps = ["@rattle//library/std"],
 )
 
 rattle_test(
     name = "coilson_test",
     size = "small",
-    crate = ":coilson",
+    crate = ":attested_coilson",
+)
+
+alias(
+    name = "coilson",
+    actual = ":attested_coilson",
+    visibility = ["//visibility:public"],
 )

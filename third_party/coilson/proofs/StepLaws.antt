@@ -1,15 +1,16 @@
+-- Changed the crate name to attested_coilson.
 -- What one round of each loop in `read.rt` keeps, from what its code knows.
 
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.coilson.crate.invariants.Loops use InString, filled, prepended
-from Rattle.coilson.crate.proofs.LoopLaws use
+from Rattle.attested_coilson.crate.invariants.Loops use InString, filled, prepended
+from Rattle.attested_coilson.crate.proofs.LoopLaws use
     ListIsUtf8-append, MemberListIsUtf8-append, filled-item, filled-no_item, onto-onto,
     prepended-cons, quoted-escape, quoted-plain
-from Rattle.coilson.crate.proofs.ShorterLaws use Left, escape-left, length-skip_space, pick
-from Rattle.coilson.specs.Read use
+from Rattle.attested_coilson.crate.proofs.ShorterLaws use Left, escape-left, length-skip_space, pick
+from Rattle.attested_coilson.specs.Read use
     AreUtf8, Gives, ListIsUtf8, MemberListIsUtf8, after, closed, escape, four_digits, list, listed,
     made, member, name, onto, quoted, seen, skip_space, unicode, valued
-from Rattle.coilson.types use tree-Json as Json
+from Rattle.attested_coilson.types use tree-Json as Json
 from Rattle.core.specs.Text.Utf8 use IsScalar, IsUtf8, encode
 from RattleOwnership.References use RefValue
 from native.Bool use eqb, ltb

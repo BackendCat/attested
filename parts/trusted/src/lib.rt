@@ -5,10 +5,10 @@
 #![total]
 
 use attested::{Authority, Log, Trust};
-use coilson::Json;
+use attested_coilson::Json;
 use statement::matches;
 
-ghost { from Rattle.coilson.specs.Find use member_of };
+ghost { from Rattle.attested_coilson.specs.Find use member_of };
 
 fn fraction(b: &[u8]) -> Option<u64>
     ensures { result ≡ specs.fraction b.now }
@@ -120,7 +120,7 @@ fn log(j: &Json, name: &str, i: usize, ct: bool, key: &Log) -> bool
     matches(&row, "hashAlgorithm", b"SHA2_256") && named(&row, &key.key) && public_key(&row, ct, key)
 }
 
-ghost { from Rattle.coilson.types use tree-Json-list-back as back };
+ghost { from Rattle.attested_coilson.types use tree-Json-list-back as back };
 
 fn chain(cs: &[Vec<u8>], rows: &[Json]) -> bool
     requires { length cs.now ≤ 128 }

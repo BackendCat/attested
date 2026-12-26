@@ -1,9 +1,10 @@
+-- Changed the crate name to attested_coilson.
 -- What looking at one more member finds.
 
 from Prim.Native.Nat use ℕ
-from Rattle.coilson.specs.Equal use texts_same
-from Rattle.coilson.specs.Find use last
-from Rattle.coilson.types use tree-Json as Json, tree-Json-Object-pair-list-back as Members-back
+from Rattle.attested_coilson.specs.Equal use texts_same
+from Rattle.attested_coilson.specs.Find use last
+from Rattle.attested_coilson.types use tree-Json as Json, tree-Json-Object-pair-list-back as Members-back
 from std.Bool use Bool, cond
 from std.List use List, ◌∷◌
 from std.Option use Option, some

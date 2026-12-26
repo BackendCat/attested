@@ -4,14 +4,14 @@
 #![total]
 
 use attested::{Asked, Blob, BlobEvidence, Bundle, Evidence, Inclusion, Signer, Trust};
-use coilson::Json;
+use attested_coilson::Json;
 use matrix_encoding::from_base64_bytes;
 use statement::matches;
 
 ghost { from Rattle.attested.specs use IsAttested, IsSigned };
 
-ghost { from Rattle.coilson.specs.Find use member_of };
-ghost { from Rattle.coilson.types use String };
+ghost { from Rattle.attested_coilson.specs.Find use member_of };
+ghost { from Rattle.attested_coilson.types use String };
 ghost { from Rattle.matrix_encoding.specs use AreBytes, IsBase64 };
 
 fn bytes(j: &Json, field: &str) -> Option<Vec<u8>>

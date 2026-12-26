@@ -1,7 +1,8 @@
+-- Changed the crate name to attested_coilson.
 -- Numbers, as RFC 8259 defines them in section 6. Each function gives what follows a part of one.
 
 from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.coilson.types use number-Number as Number
+from Rattle.attested_coilson.types use number-Number as Number
 use Rattle.core.specs.Numbers.F64 as f64
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 use Rattle.core.specs.Numbers.FloatDigits as float_digits

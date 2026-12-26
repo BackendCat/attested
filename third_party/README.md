@@ -35,7 +35,8 @@ certificates and the reader of JSON do what their `specs/` folders say. Whether 
 
 | Changed | How |
 | --- | --- |
-| `BUILD.bazel` | a line that lets the other packages here use it |
+| `BUILD.bazel` | Public visibility and a distinct crate name for use beside Matrix. |
+| Files under `src`, `proofs` and `specs` that refer to `Rattle.coilson` | The import path now starts with `Rattle.attested_coilson`. |
 | `LICENSE`, `NOTICE` | unchanged, from one folder higher |
 
 ## Not in these folders

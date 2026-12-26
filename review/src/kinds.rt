@@ -1,6 +1,6 @@
 //! Which records this version can't check, each by its name, so that nobody takes "not supported" for "forged".
 
-use coilson::Json;
+use attested_coilson::Json;
 
 /// `None` if the record may be one that this version checks.
 pub fn unsupported(j: &Json) -> Option<String> {

@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ℕ
 from RattleOwnership.References use RefValue
-from Rattle.coilson.types use tree-Json as Json
+from Rattle.attested_coilson.types use tree-Json as Json
 from std.List use List
 from native.List use length
 

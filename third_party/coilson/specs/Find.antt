@@ -1,8 +1,9 @@
+-- Changed the crate name to attested_coilson.
 -- Which member has a name.
 
 from Prim.Native.Nat use ℕ
-from Rattle.coilson.specs.Equal use texts_same
-from Rattle.coilson.types use
+from Rattle.attested_coilson.specs.Equal use texts_same
+from Rattle.attested_coilson.types use
     Object, tree-Json as Json, tree-Json-Object-pair-list as Members,
     tree-Json-Object-pair-list-cons as member-cons, tree-Json-Object-pair-list-nil as member-nil,
     tree-Json-Object-pair-make as member-make

@@ -3,9 +3,9 @@
 #![targets("x86_64-linux")]
 #![total]
 
-use coilson::Json;
+use attested_coilson::Json;
 
-ghost { from Rattle.coilson.types use tree-Json-Object-pair-list-back as members };
+ghost { from Rattle.attested_coilson.types use tree-Json-Object-pair-list-back as members };
 
 fn fresh(key: &[u8], fields: &[(String, Json)]) -> bool
     ensures { result ≡ specs.fresh key.now (members fields.now) }
@@ -46,7 +46,7 @@ pub fn unique(value: &Json) -> bool
 pub fn strict(text: &[u8]) -> Option<Json>
     ensures { (j : _) → (result ≡ Some j) ↔ specs.Strict text.now j }
 {
-    let Some(value) = coilson::read(text) else {
+    let Some(value) = attested_coilson::read(text) else {
         return None;
     };
     if unique(&value) {
@@ -88,7 +88,7 @@ pub fn unhex(text: &[u8]) -> Option<Vec<u8>>
     Some(out)
 }
 
-ghost { from Rattle.coilson.specs.Find use member_of };
+ghost { from Rattle.attested_coilson.specs.Find use member_of };
 
 pub fn matches(j: &Json, name: &str, expected: &[u8]) -> bool
     ensures { result ≡ specs.matches (member_of name.now j.now) expected.now }

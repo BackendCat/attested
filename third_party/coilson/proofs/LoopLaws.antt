@@ -1,12 +1,13 @@
+-- Changed the crate name to attested_coilson.
 -- What one step of each loop in `read.rt` does to the result that is left. The text's length is the fuel.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.coilson.crate.invariants.Loops use filled, prepended
-from Rattle.coilson.crate.proofs.ShorterLaws use Left, escape-left, length-skip_space
-from Rattle.coilson.specs.Read use
+from Rattle.attested_coilson.crate.invariants.Loops use filled, prepended
+from Rattle.attested_coilson.crate.proofs.ShorterLaws use Left, escape-left, length-skip_space
+from Rattle.attested_coilson.specs.Read use
     ListIsUtf8, MemberListIsUtf8, continued, escape, items, listed, made, onto, quoted, skip_space,
     string, unescaped
-from Rattle.coilson.types use tree-Json as Json
+from Rattle.attested_coilson.types use tree-Json as Json
 from Rattle.core.specs.Text.Utf8 use encode
 from native.Bool use eqb, ltb
 from native.List use length

@@ -1,13 +1,14 @@
+-- Changed the crate name to attested_coilson.
 -- What each loop keeps true, about plain lists. `Invariants.antt` gives them the variables.
 
 from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.coilson.crate.invariants.Sizes use size_of_items, size_of_members
-from Rattle.coilson.specs.Equal use items_same, members_same
-from Rattle.coilson.specs.Read use
+from Rattle.attested_coilson.crate.invariants.Sizes use size_of_items, size_of_members
+from Rattle.attested_coilson.specs.Equal use items_same, members_same
+from Rattle.attested_coilson.specs.Read use
     ListIsUtf8, MemberListIsUtf8, items, made, member, onto, quoted, value
-from Rattle.coilson.specs.Write use
+from Rattle.attested_coilson.specs.Write use
     escaped_all, items as write_items, members as write_members, more_items, more_members, string
-from Rattle.coilson.types use
+from Rattle.attested_coilson.types use
     tree-Json as Json, tree-Json-Object-pair-list-back as Members-back,
     tree-Json-list-back as Items-back
 from native.List use length

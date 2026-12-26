@@ -71,13 +71,13 @@
     "parts/rekor",
     "promise merkle entry envelope sha256 x509"
   ],
-  "coilson": [
+  "attested_coilson": [
     "third_party/coilson",
     ""
   ],
   "statement": [
     "parts/statement",
-    "coilson x509"
+    "attested_coilson x509"
   ],
   "attested": [
     "parts/attested",
@@ -85,15 +85,15 @@
   ],
   "trusted": [
     "parts/trusted",
-    "attested entry statement x509 coilson sha256 matrix_encoding"
+    "attested entry statement x509 attested_coilson sha256 matrix_encoding"
   ],
   "sigstore": [
     "parts/sigstore",
-    "attested entry rekor statement trusted x509 coilson sha256 matrix_encoding"
+    "attested entry rekor statement trusted x509 attested_coilson sha256 matrix_encoding"
   ],
   "review": [
     "review",
-    "attested entry envelope identity sigstore statement x509 trusted coilson matrix_encoding"
+    "attested entry envelope identity sigstore statement x509 trusted attested_coilson matrix_encoding"
   ],
   "attested_cli": [
     "cli",

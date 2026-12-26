@@ -1,11 +1,12 @@
+-- Changed the crate name to attested_coilson.
 -- What a value is, by how its text starts, and what reading a number gives.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.coilson.crate.proofs.ShorterLaws use length-skip_digits, length-skip_space
-from Rattle.coilson.specs.Number use
+from Rattle.attested_coilson.crate.proofs.ShorterLaws use length-skip_digits, length-skip_space
+from Rattle.attested_coilson.specs.Number use
     IsNumber, after_digits, after_number, read as read_number, skip_digits, split
-from Rattle.coilson.specs.Read use list, made, member, nested, quoted, scalar, skip_space, value
-from Rattle.coilson.types use
+from Rattle.attested_coilson.specs.Read use list, made, member, nested, quoted, scalar, skip_space, value
+from Rattle.attested_coilson.types use
     Array, Bool as Truth, Null, Number, Object, String, tree-Json as Json,
     tree-Json-Object-pair-list-back as Members-back, tree-Json-list-back as Items-back
 from Rattle.core.specs.Text.Char use is_ascii_digit

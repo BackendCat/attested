@@ -1,7 +1,8 @@
+-- Changed the crate name to attested_coilson.
 -- Reading a number gives back its text, if what follows can't go on with it.
 
 from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.coilson.specs.Number use
+from Rattle.attested_coilson.specs.Number use
     IsNumber, after_digits, after_exponent, after_fraction, after_number, after_whole, read,
     skip_digits, split, then, without_minus, without_sign
 from Rattle.core.specs.Text.Char use is_ascii_digit

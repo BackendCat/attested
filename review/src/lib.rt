@@ -4,7 +4,7 @@
 #![targets("x86_64-linux")]
 
 use attested::{Asked, Bundle, Evidence, Refusal, Trust};
-use coilson::Json;
+use attested_coilson::Json;
 
 mod date;
 mod kinds;

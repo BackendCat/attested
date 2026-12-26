@@ -2,7 +2,7 @@
 //! The signed statement is extensible. Reject case aliases for names
 //! that would otherwise have a different meaning to a Go JSON reader.
 
-use coilson::Json;
+use attested_coilson::Json;
 
 fn only(j: &Json, part: &str, allowed: &[&str]) -> Result<(), String> {
     let Json::Object(fields) = j else {

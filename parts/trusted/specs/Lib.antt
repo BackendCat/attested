@@ -1,8 +1,8 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌
-from Rattle.coilson.types use tree-Json as Json, Array, String,
+from Rattle.attested_coilson.types use tree-Json as Json, Array, String,
   tree-Json-list as Items, tree-Json-list-view as items, tree-Json-list-back as back,
   tree-Json-list-cons as cons, tree-Json-list-nil as nil
-from Rattle.coilson.specs.Find use member_of
+from Rattle.attested_coilson.specs.Find use member_of
 from Rattle.x509.specs.Der use at, digits, time
 from Rattle.statement.specs use Strict, matches
 from Rattle.entry.specs use base64

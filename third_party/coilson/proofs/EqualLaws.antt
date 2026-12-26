@@ -1,8 +1,9 @@
+-- Changed the crate name to attested_coilson.
 -- What comparing two trees finds at each step.
 
 from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.coilson.specs.Equal use items_same, members_same, same, texts_same, truths_same
-from Rattle.coilson.types use
+from Rattle.attested_coilson.specs.Equal use items_same, members_same, same, texts_same, truths_same
+from Rattle.attested_coilson.types use
     tree-Json as Json, tree-Json-Object-pair-list-back as Members-back,
     tree-Json-list-back as Items-back
 from Rattle.core.specs.Lemmas.Text.Pattern use text_eq-eq

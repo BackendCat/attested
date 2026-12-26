@@ -1,9 +1,10 @@
+// Changed the crate name to attested_coilson.
 //! The tree that reading gives.
 
 use crate::number::Number;
 
-ghost { use Rattle.coilson.specs.Equal as twin };
-ghost { use Rattle.coilson.specs.Find as find };
+ghost { use Rattle.attested_coilson.specs.Equal as twin };
+ghost { use Rattle.attested_coilson.specs.Find as find };
 
 /// It loses nothing but spaces and how a string was escaped.
 #[derive(Drop)]

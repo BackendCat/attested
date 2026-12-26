@@ -1,16 +1,17 @@
+-- Changed the crate name to attested_coilson.
 -- Reading gives back what was written.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.coilson.crate.proofs.NumberLaws use Ends, first-is, read-append
-from Rattle.coilson.crate.proofs.StringLaws use string-written
-from Rattle.coilson.specs.Number use IsNumber
-from Rattle.coilson.specs.Read use
+from Rattle.attested_coilson.crate.proofs.NumberLaws use Ends, first-is, read-append
+from Rattle.attested_coilson.crate.proofs.StringLaws use string-written
+from Rattle.attested_coilson.specs.Number use IsNumber
+from Rattle.attested_coilson.specs.Read use
     Fits, ItemsFit, MemberFits, MembersFit, after, alone, before_colon, closed, continued, is_space,
     items, list, listed, made, member, name, opened, read, scalar, skip_space, string, value, valued
-from Rattle.coilson.specs.Write use
+from Rattle.attested_coilson.specs.Write use
     escaped_all, items as write_items, member as write_member, members as write_members, more_items,
     more_members, string as write_string, write
-from Rattle.coilson.types use
+from Rattle.attested_coilson.types use
     Array, Bool as Truth, Null, Number, Object, String, tree-Json as Json,
     tree-Json-Object-pair as Member, tree-Json-Object-pair-list as Members,
     tree-Json-Object-pair-list-back as Members-back, tree-Json-Object-pair-list-cons as member-cons,

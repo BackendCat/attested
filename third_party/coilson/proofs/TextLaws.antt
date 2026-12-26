@@ -1,7 +1,8 @@
+-- Changed the crate name to attested_coilson.
 -- A number's text is ASCII, and what is left follows it.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
-from Rattle.coilson.specs.Number use
+from Rattle.attested_coilson.specs.Number use
     after_digits, after_exponent, after_fraction, after_number, after_whole, skip_digits, then,
     without_minus, without_sign
 from Rattle.core.specs.Lemmas.Text.Characters use utf8_of_ascii

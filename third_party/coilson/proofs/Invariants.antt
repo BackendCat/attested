@@ -1,22 +1,23 @@
+-- Changed the crate name to attested_coilson.
 from RattleGenerated.Prelude use ThisTarget
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
 pub mod Loops
 pub mod Sizes
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌
-from Rattle.coilson.crate.invariants.Loops use
+from Rattle.attested_coilson.crate.invariants.Loops use
     InArray, InObject, InString, ItemsFitIn, MembersFitIn, OutArray, OutObject, OutString,
     SameItems, SameMembers
-from Rattle.coilson.crate.invariants.Sizes use size
-from Rattle.coilson.specs.Find use last, seen as found_before
-from Rattle.coilson.specs.Number use skip_digits
-from Rattle.coilson.specs.Read use skip_space
-from Rattle.coilson.types use tree-Json as Json, tree-Json-Object-pair-list-back as Members-back
+from Rattle.attested_coilson.crate.invariants.Sizes use size
+from Rattle.attested_coilson.specs.Find use last, seen as found_before
+from Rattle.attested_coilson.specs.Number use skip_digits
+from Rattle.attested_coilson.specs.Read use skip_space
+from Rattle.attested_coilson.types use tree-Json as Json, tree-Json-Object-pair-list-back as Members-back
 from RattleOwnership.References use MutValue, RefValue
 from native.List use length
 from std.List use List, ◌++◌
 from std.Option use none
 from std.Path use ◌≡◌
-use Rattle.coilson.crate.given {𝓁} as given
+use Rattle.attested_coilson.crate.given {𝓁} as given
 
 abbrev pub number-skip_digits : given.number-skip_digits-given
 number-skip_digits = record {
