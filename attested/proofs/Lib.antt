@@ -10,6 +10,10 @@ from Rattle.attested.specs use IsAttested
 from Rattle.attested.crate.needs use verify_attestation-returns-in_err-digests-clause-complete-goal,
   verify_attestation-returns-in_err-subject-clause-complete-goal, verify_attestation-returns-clause-sound-goal
 
+from Rattle.attested.crate.needs use verify_blob-returns-clause-sound-goal
+from Rattle.attested.types use BlobEvidence
+from Rattle.attested.specs use IsSigned
+
 pub ruleset default_tactic = (auto, with_elements, with_lists)
 
 pub verify_attestation-returns-in_err-digests-clause-complete {𝓁} :
@@ -36,3 +40,9 @@ verify_attestation-returns-clause-sound known e h =
     (some_inj.0 h)
     (refl, ((known.attestation-issuer_key.ensures.value _).0 known.in_ok-issuer_key.is,
      (read _).0 known.in_ok-digests.is, found _ known.in_ok-subject.is))
+
+pub verify_blob-returns-clause-sound {𝓁} : verify_blob-returns-clause-sound-goal {𝓁}
+verify_blob-returns-clause-sound known e h =
+  subst (λ (v : BlobEvidence). (v.bundle ≡ known.args.b) × IsSigned known.args.trust.now known.args.who.now known.args.digest.now v)
+    (some_inj.0 h)
+    (refl, (known.same.ensures.value.0 known.if-not-same.is, (known.signed-issuer_key.ensures.value _).0 known.in_ok-issuer_key.is))

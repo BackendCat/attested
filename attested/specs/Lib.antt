@@ -1,5 +1,5 @@
 from Prim.Native.Nat use ℕ
-from Rattle.attested.types use Asked, Bundle, Evidence, Inclusion, Trust
+from Rattle.attested.types use Blob, BlobEvidence, Signer, Asked, Bundle, Evidence, Inclusion, Trust
 from Rattle.issuance.specs use issued
 from Rattle.promise.specs use promised
 from Rattle.identity.specs use workflow, signer
@@ -42,3 +42,13 @@ IsAttested trust ask digest e =
   Attestation e.bundle trust ask e.issuer_key
   × IsStatement e.bundle.payload ask.predicate e.digests
   × (get_elem? e.digests e.subject ≡ some digest)
+
+abbrev pub Signed : Blob → Trust → Signer → List ℕ → Type 0
+Signed b trust who issuer =
+  Certified b.certificate trust b.inclusion.time issuer
+  × (signer b.certificate who.issuer who.identity ≡ true)
+  × (blob b.certificate b.digest b.signature ≡ true)
+  × Logged (hashedrekord b.digest b.signature b.certificate) b.inclusion trust
+
+abbrev pub IsSigned : Trust → Signer → List ℕ → BlobEvidence → Type 0
+IsSigned trust who digest e = (e.bundle.digest ≡ digest) × Signed e.bundle trust who e.issuer_key

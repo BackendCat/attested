@@ -128,5 +128,66 @@ pub fn verify_attestation(digest: &[u8; 32], b: Bundle, trust: &Trust, ask: &Ask
     Some(Evidence { bundle: b, issuer_key, digests, subject })
 }
 
+#[derive(Drop)]
+pub struct Signer {
+    pub issuer: Vec<u8>,
+    pub identity: Vec<u8>,
+}
+
+#[derive(Drop)]
+pub struct Blob {
+    pub certificate: Vec<u8>,
+    pub signature: Vec<u8>,
+    pub digest: [u8; 32],
+    pub inclusion: Inclusion,
+}
+
+#[derive(Drop)]
+pub struct BlobEvidence {
+    pub bundle: Blob,
+    pub issuer_key: Vec<u8>,
+}
+
+fn signed(b: &Blob, trust: &Trust, who: &Signer) -> Option<Vec<u8>>
+    ensures { (k : _) → (result ≡ Some k) ↔ specs.Signed b.now trust.now who.now k }
+{
+    let issuer_key = certified(&b.certificate, trust, b.inclusion.time)?;
+    if !identity::signer(&b.certificate, &who.issuer, &who.identity) {
+        return None;
+    }
+    if !envelope::blob(&b.certificate, &b.digest, &b.signature) {
+        return None;
+    }
+    let body = entry::hashedrekord(&b.digest, &b.signature, &b.certificate);
+    if !logged(&body, &b.inclusion, trust) {
+        return None;
+    }
+    Some(issuer_key)
+}
+
+fn same(a: &[u8; 32], b: &[u8; 32]) -> bool
+    ensures { (result ≡ true) ↔ (a.now ≡ b.now) }
+{
+    *a == *b
+}
+
+/// The message digest in the bundle, the logged digest and the digest
+/// supplied by the caller must all agree.
+pub fn verify_blob(digest: &[u8; 32], b: Blob, trust: &Trust, who: &Signer) -> Option<BlobEvidence>
+    ensures sound {
+        (e : _) → result ≡ Some e → (e.bundle ≡ b) × specs.IsSigned trust.now who.now digest.now e
+    }
+    ensures complete {
+        (e : types.BlobEvidence) → e.bundle ≡ b → specs.IsSigned trust.now who.now digest.now e
+        → (r : _) × (result ≡ Some r)
+    }
+{
+    if !same(&b.digest, digest) {
+        return None;
+    }
+    let issuer_key = signed(&b, trust, who)?;
+    Some(BlobEvidence { bundle: b, issuer_key })
+}
+
 #[cfg(test)]
 mod tests;
