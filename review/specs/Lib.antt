@@ -6,8 +6,13 @@ from Rattle.attested.types use Asked
 from std.Option use Option, some, none
 from std.Path use ◌≡◌
 from Rattle.sha256.specs use sha256
-from std.Bool use Bool, cond
-from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from native.Bool use leb, ltb
+from native.List use length
+from Rattle.identity.specs use told
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Rattle.entry.specs use hex
 
 abbrev pub origin : Bool → List ℕ
 origin retired = cond retired
@@ -18,6 +23,7 @@ abbrev pub Valid : List ℕ → List ℕ → Verified → Type 0
 Valid digest root v =
   Selected root (origin v.retired) v.ca v.ct v.log v.trust
   × IsAttested v.trust v.ask digest v.evidence
+  × (v.digest ≡ digest)
 
 abbrev pub includes : Option (List ℕ) → Option (List ℕ) → Type 0
 includes none _ = Unit {0}
@@ -32,3 +38,45 @@ Requested p a =
   × includes p.repository_id a.repository_id
   × ((ref commit : List ℕ) × (a.branch ≡ some ref) × (a.commit ≡ some commit))
   × (a.predicate ≡ [ 104, 116, 116, 112, 115, 58, 47, 47, 115, 108, 115, 97, 46, 100, 101, 118, 47, 112, 114, 111, 118, 101, 110, 97, 110, 99, 101, 47, 118, 49 ])
+
+abbrev pub printable : List ℕ → Bool
+printable [] = true
+printable (b ∷ rest) = leb 32 b && leb b 126 && printable rest
+
+abbrev pub visible : List ℕ → Bool
+visible b = ltb 0 (length b) && leb (length b) 1024 && printable b
+
+abbrev pub display : List ℕ → List ℕ
+display b = cond (visible b) b
+  [ 60, 101, 109, 112, 116, 121, 44, 32, 110, 111, 110, 45, 65, 83, 67, 73, 73, 32, 111, 114, 32, 111, 118, 101, 114, 32, 49, 48, 50, 52, 32, 98, 121, 116, 101, 115, 62 ]
+
+abbrev pub optional : Option (List ℕ) → List ℕ
+optional none = [ 60, 97, 98, 115, 101, 110, 116, 62 ]
+optional (some b) = display b
+
+abbrev pub verdict : Verified → List ℕ
+verdict v =
+  let cert = v.evidence.bundle.certificate in
+  -- SHA-256:
+  let line1 = [ 71, 105, 116, 72, 117, 98, 32, 65, 99, 116, 105, 111, 110, 115, 32, 115, 105, 103, 110, 101, 100, 32, 97, 32, 115, 116, 97, 116, 101, 109, 101, 110, 116, 32, 102, 111, 114, 32, 116, 104, 105, 115, 32, 102, 105, 108, 101, 39, 115, 32, 83, 72, 65, 45, 50, 53, 54, 46, 10, 83, 72, 65, 45, 50, 53, 54, 58, 32 ] ++ hex v.digest ++ [ 10, 82, 101, 112, 111, 115, 105, 116, 111, 114, 121, 58, 32 ] in
+  -- Repository:
+  let line2 = line1 ++ display v.ask.repository ++ [ 10, 82, 101, 112, 111, 115, 105, 116, 111, 114, 121, 32, 110, 117, 109, 98, 101, 114, 58, 32 ] in
+  -- Repository number:
+  let line3 = line2 ++ optional v.ask.repository_id ++ [ 10, 83, 105, 103, 110, 101, 114, 32, 119, 111, 114, 107, 102, 108, 111, 119, 58, 32 ] in
+  -- Signer workflow:
+  let line4 = line3 ++ display v.ask.workflow ++ [ 10, 83, 111, 117, 114, 99, 101, 32, 114, 101, 102, 58, 32 ] in
+  -- Source ref:
+  let line5 = line4 ++ optional v.ask.branch ++ [ 10, 83, 111, 117, 114, 99, 101, 32, 99, 111, 109, 109, 105, 116, 58, 32 ] in
+  -- Source commit:
+  let line6 = line5 ++ optional v.ask.commit ++ [ 10, 84, 114, 105, 103, 103, 101, 114, 58, 32 ] in
+  -- Trigger:
+  let line7 = line6 ++ optional (told cert 20) ++ [ 10, 82, 117, 110, 110, 101, 114, 58, 32 ] in
+  -- Runner:
+  let line8 = line7 ++ optional (told cert 11) ++ [ 10, 83, 116, 97, 114, 116, 105, 110, 103, 32, 119, 111, 114, 107, 102, 108, 111, 119, 58, 32 ] in
+  -- Starting workflow:
+  let line9 = line8 ++ optional (told cert 18) ++ [ 10, 83, 117, 98, 106, 101, 99, 116, 32, 110, 97, 109, 101, 58, 32 ] in
+  -- Subject name:
+  let line10 = line9 ++ display v.evidence.subject_name ++ [ 10, 76, 111, 103, 32, 116, 105, 109, 101, 32, 40, 85, 110, 105, 120, 32, 115, 101, 99, 111, 110, 100, 115, 32, 85, 84, 67, 41, 58, 32 ] in
+  -- Log time (Unix seconds UTC):
+  let line11 = line10 ++ of_natural v.evidence.bundle.inclusion.time ++ [ 10, 84, 104, 105, 115, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 101, 115, 116, 97, 98, 108, 105, 115, 104, 32, 104, 111, 119, 32, 116, 104, 101, 32, 102, 105, 108, 101, 32, 119, 97, 115, 32, 98, 117, 105, 108, 116, 32, 111, 114, 32, 119, 104, 101, 116, 104, 101, 114, 32, 105, 116, 32, 105, 115, 32, 115, 97, 102, 101, 32, 116, 111, 32, 105, 110, 115, 116, 97, 108, 108, 46 ] in
+  line11

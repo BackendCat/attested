@@ -6,6 +6,7 @@ rattle_library(
     deps = [
         "//attested",
         "//entry",
+        "//envelope",
         "//identity",
         "//sigstore",
         "//statement",

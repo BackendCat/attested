@@ -25,6 +25,7 @@ pub struct Policy {
 
 #[derive(Drop)]
 pub struct Verified {
+    digest: [u8; 32],
     retired: bool,
     ca: usize,
     ct: usize,
@@ -166,7 +167,7 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
             let ask = request(&bundle, policy)?;
             let mut failed = Refusal::Chain;
             if let Some(evidence) = attested::check(digest, bundle, &trust, &ask, &mut failed) {
-                return Ok(Verified { retired, ca: a, ct: c, log: records.log, trust, ask, evidence });
+                return Ok(Verified { digest: *digest, retired, ca: a, ct: c, log: records.log, trust, ask, evidence });
             }
             match failed {
                 Refusal::Chain => reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain"),
@@ -273,16 +274,18 @@ fn mismatch(name: &str, expected: &[u8], found: &[u8]) -> String {
     format!("expected {name} '{wanted}', found '{actual}' in the supplied certificate")
 }
 
-pub fn visible(bytes: &[u8]) -> bool {
-    if bytes.is_empty() || bytes.len() > 1024 {
-        return false;
-    }
-    for &b in bytes {
-        if b < 32 || b > 126 {
-            return false;
-        }
-    }
-    true
+fn printable(bytes: &[u8]) -> bool
+    requires { length bytes.now ≤ 1024 }
+    ensures { result ≡ specs.printable bytes.now }
+{
+    let [b, rest @ ..] = bytes else { return true; };
+    *b >= 32 && *b <= 126 && printable(rest)
+}
+
+pub fn visible(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.visible bytes.now }
+{
+    !bytes.is_empty() && bytes.len() <= 1024 && printable(bytes)
 }
 
 pub fn sha(bytes: &[u8]) -> bool {
@@ -333,25 +336,38 @@ fn explain(reason: Refusal, digest: &[u8; 32]) -> String {
     })
 }
 
-fn optional(value: &Option<Vec<u8>>) -> String {
+fn display(text: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.display text.now }
+{
+    if visible(text) {
+        return text.to_vec();
+    }
+    copy_bytes(b"<empty, non-ASCII or over 1024 bytes>")
+}
+
+fn optional(value: &Option<Vec<u8>>) -> Vec<u8>
+    ensures { result ≡ specs.optional value.now }
+{
     match value {
-        Some(text) => show(text),
-        None => String::from("<absent>"),
+        Some(text) => display(text),
+        None => copy_bytes(b"<absent>"),
     }
 }
 
-pub fn verdict(v: &Verified) -> Vec<u8> {
-    let repo = show(&v.ask.repository);
-    let workflow = show(&v.ask.workflow);
-    let branch = optional(&v.ask.branch);
-    let commit = optional(&v.ask.commit);
-    let number = optional(&v.ask.repository_id);
+pub fn verdict(v: &Verified) -> Vec<u8>
+    ensures { result ≡ specs.verdict v.now }
+{
     let cert = &v.evidence.bundle.certificate;
-    let trigger = optional(&identity::told(cert, 20));
-    let runner = optional(&identity::told(cert, 11));
-    let start = optional(&identity::told(cert, 18));
-    let subject = show(&v.evidence.subject_name);
-    let time = v.evidence.bundle.inclusion.time;
-    let line = format!("GitHub Actions signed a statement for this file's SHA-256.\nRepository: {repo}\nRepository number: {number}\nSigner workflow: {workflow}\nSource ref: {branch}\nSource commit: {commit}\nTrigger: {trigger}\nRunner: {runner}\nStarting workflow: {start}\nSubject name: {subject}\nLog time (Unix seconds UTC): {time}\nThis does not establish how the file was built or whether it is safe to install.");
-    line.as_bytes().to_vec()
+    let line = entry::join(b"GitHub Actions signed a statement for this file's SHA-256.\nSHA-256: ", &entry::hex(&v.digest), b"\nRepository: ");
+    let line = entry::join(&line, &display(&v.ask.repository), b"\nRepository number: ");
+    let line = entry::join(&line, &optional(&v.ask.repository_id), b"\nSigner workflow: ");
+    let line = entry::join(&line, &display(&v.ask.workflow), b"\nSource ref: ");
+    let line = entry::join(&line, &optional(&v.ask.branch), b"\nSource commit: ");
+    let line = entry::join(&line, &optional(&v.ask.commit), b"\nTrigger: ");
+    let line = entry::join(&line, &optional(&identity::told(cert, 20)), b"\nRunner: ");
+    let line = entry::join(&line, &optional(&identity::told(cert, 11)), b"\nStarting workflow: ");
+    let line = entry::join(&line, &optional(&identity::told(cert, 18)), b"\nSubject name: ");
+    let line = entry::join(&line, &display(&v.evidence.subject_name), b"\nLog time (Unix seconds UTC): ");
+    let line = entry::join(&line, &envelope::decimal(v.evidence.bundle.inclusion.time as usize), b"\nThis does not establish how the file was built or whether it is safe to install.");
+    line
 }
