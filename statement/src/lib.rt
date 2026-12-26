@@ -1,0 +1,172 @@
+//! Strict JSON for the signed in-toto statement.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use coilson::Json;
+
+ghost { from Rattle.coilson.types use tree-Json-Object-pair-list-back as members };
+
+fn fresh(key: &[u8], fields: &[(String, Json)]) -> bool
+    ensures { result ≡ specs.fresh key.now (members fields.now) }
+{
+    for (name, _) in fields {
+        if x509::der::is(name.as_bytes(), 0, name.len(), key) {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn unique(value: &Json) -> bool
+    ensures { result ≡ specs.unique value.now }
+{
+    match value {
+        Json::Array(items) => {
+            for item in items {
+                if !unique(item) {
+                    return false;
+                }
+            }
+        }
+        Json::Object(fields) => {
+            let mut rest = fields.as_slice();
+            while let [(key, child), tail @ ..] = rest {
+                if !fresh(key.as_bytes(), tail) || !unique(child) {
+                    return false;
+                }
+                rest = tail;
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+pub fn strict(text: &[u8]) -> Option<Json>
+    ensures { (j : _) → (result ≡ Some j) ↔ specs.Strict text.now j }
+{
+    let Some(value) = coilson::read(text) else {
+        return None;
+    };
+    if unique(&value) {
+        return Some(value);
+    }
+    None
+}
+
+fn digit(c: u8) -> Option<u8>
+    ensures { result ≡ specs.digit c }
+    ensures { (n : ℕ) → result ≡ Some n → n < 16 }
+{
+    if c >= 48 && c <= 57 {
+        return Some(c - 48);
+    }
+    if c >= 97 && c <= 102 {
+        return Some(c - 87);
+    }
+    if c >= 65 && c <= 70 {
+        return Some(c - 55);
+    }
+    None
+}
+
+pub fn unhex(text: &[u8]) -> Option<Vec<u8>>
+    requires { length text.now ≤ 64 }
+    ensures { result ≡ specs.unhex text.now }
+{
+    let [x, y, rest @ ..] = text else {
+        if text.is_empty() {
+            return Some(Vec::new());
+        }
+        return None;
+    };
+    let a = digit(*x)?;
+    let b = digit(*y)?;
+    let mut out = vec![a * 16 + b];
+    out.extend_from_slice(&unhex(rest)?);
+    Some(out)
+}
+
+ghost { from Rattle.coilson.specs.Find use member_of };
+
+pub fn matches(j: &Json, name: &str, expected: &[u8]) -> bool
+    ensures { result ≡ specs.matches (member_of name.now j.now) expected.now }
+{
+    let Some(Json::String(s)) = j.get(name) else {
+        return false;
+    };
+    x509::der::is(s.as_bytes(), 0, s.len(), expected)
+}
+
+fn kind(j: &Json, predicate: &[u8]) -> bool
+    ensures { result ≡ specs.kind j.now predicate.now }
+{
+    matches(j, "_type", b"https://in-toto.io/Statement/v1") && matches(j, "predicateType", predicate)
+}
+
+fn subject(j: &Json, mut out: Vec<Vec<u8>>) -> Option<Vec<Vec<u8>>>
+    ensures { result ≡ specs.subject out (member_of specs.DIGEST j.now) }
+{
+    let d = j.get("digest")?;
+    let Json::Object(fields) = d else {
+        return None;
+    };
+    let [_, ..] = fields.as_slice() else {
+        return None;
+    };
+    let Some(value) = d.get("sha256") else {
+        return Some(out);
+    };
+    let Json::String(s) = value else {
+        return None;
+    };
+    if s.len() != 64 {
+        return None;
+    }
+    out.push(unhex(s.as_bytes())?);
+    Some(out)
+}
+
+fn statement(j: &Json, predicate: &[u8]) -> Option<Vec<Vec<u8>>>
+    ensures { result ≡ specs.statement j.now predicate.now }
+{
+    if !kind(j, predicate) {
+        return None;
+    }
+    let Some(Json::Array(subjects)) = j.get("subject") else {
+        return None;
+    };
+    let mut out = Vec::new();
+    for item in subjects {
+        out = subject(item, out)?;
+    }
+    Some(out)
+}
+
+pub fn read(text: &[u8], predicate: &[u8]) -> Option<Vec<Vec<u8>>>
+    ensures { (ds : _) → (result ≡ Some ds) ↔ specs.IsStatement text.now predicate.now ds }
+{
+    let j = strict(text)?;
+    statement(&j, predicate)
+}
+
+ghost { from native.List use get_elem? };
+
+/// Keep the position as evidence, including for statements with many subjects.
+pub fn locate(ds: &[Vec<u8>], digest: &[u8]) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → get_elem? ds.now i ≡ Some digest.now }
+    ensures missing { result ≡ None → (i : ℕ) → get_elem? ds.now i ≢ Some digest.now }
+{
+    let mut i = 0;
+    while i < ds.len() {
+        if ds[i].as_slice() == digest {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

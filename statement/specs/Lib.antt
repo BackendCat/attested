@@ -1,0 +1,128 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌
+from Rattle.coilson.types use
+  Array, Object, String, tree-Json as Json,
+  tree-Json-Object-pair as Member, tree-Json-Object-pair-list as Members,
+  tree-Json-Object-pair-list-cons as member-cons, tree-Json-Object-pair-list-nil as member-nil,
+  tree-Json-Object-pair-make as member-make, tree-Json-list as Items,
+  tree-Json-list-cons as item-cons, tree-Json-list-nil as item-nil
+from Rattle.x509.specs.Der use is
+from native.List use length
+from std.Bool use Bool, true, false, cond, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from native.Bool use leb, eqb
+from Rattle.coilson.specs.Find use member_of
+from Rattle.coilson.specs.Read use read, AreUtf8
+from std.Path use ◌≡◌
+
+abbrev pub fresh : List ℕ → Members → Bool
+fresh key member-nil = true
+fresh key (member-cons (member-make name _) rest) =
+  cond (is name 0 (length name) key) false (fresh key rest)
+
+-- Compare decoded names, including in members outside the claims.
+abbrev mutual
+  pub unique : Json → Bool
+  unique (Object m) = fields m
+  unique (Array a) = elements a
+  unique _ = true
+
+  pub elements : Items → Bool
+  elements item-nil = true
+  elements (item-cons x xs) = unique x && elements xs
+
+  pub field : Member → Members → Bool
+  field (member-make name value) rest = fresh name rest && unique value
+
+  pub fields : Members → Bool
+  fields member-nil = true
+  fields (member-cons m ms) = field m ms && fields ms
+
+abbrev pub Strict : List ℕ → Json → Type 0
+Strict text j = (read 128 text ≡ some j) × AreUtf8 j × (unique j ≡ true)
+
+abbrev pub digit : ℕ → Option ℕ
+digit c = cond (leb 48 c && leb c 57) (some (c - 48))
+  (cond (leb 97 c && leb c 102) (some (c - 87))
+    (cond (leb 65 c && leb c 70) (some (c - 55)) none))
+
+abbrev pub unhex : List ℕ → Option (List ℕ)
+unhex [] = some []
+unhex (x ∷ []) = none
+unhex (x ∷ y ∷ rest) = elim (digit x) [
+  | none ↦ none
+  | some a ↦ elim (digit y) [
+      | none ↦ none
+      | some b ↦ elim (unhex rest) [
+          | none ↦ none
+          | some z ↦ some ((a * 16 + b) ∷ z)
+        ]
+    ]
+]
+
+abbrev pub matches : Option Json → List ℕ → Bool
+matches (some (String s)) expected = is s 0 (length s) expected
+matches _ _ = false
+
+-- _type
+abbrev pub TYPE : List ℕ
+TYPE = [ 95, 116, 121, 112, 101 ]
+
+-- https://in-toto.io/Statement/v1
+abbrev pub V1 : List ℕ
+V1 = [ 104, 116, 116, 112, 115, 58, 47, 47, 105, 110, 45, 116, 111, 116, 111, 46, 105, 111, 47, 83, 116, 97, 116, 101, 109, 101, 110, 116, 47, 118, 49 ]
+
+-- predicateType
+abbrev pub PREDICATE : List ℕ
+PREDICATE = [ 112, 114, 101, 100, 105, 99, 97, 116, 101, 84, 121, 112, 101 ]
+
+-- subject
+abbrev pub SUBJECT : List ℕ
+SUBJECT = [ 115, 117, 98, 106, 101, 99, 116 ]
+
+-- digest
+abbrev pub DIGEST : List ℕ
+DIGEST = [ 100, 105, 103, 101, 115, 116 ]
+
+-- sha256
+abbrev pub SHA256 : List ℕ
+SHA256 = [ 115, 104, 97, 50, 53, 54 ]
+
+abbrev pub kind : Json → List ℕ → Bool
+kind j predicate = matches (member_of TYPE j) V1 && matches (member_of PREDICATE j) predicate
+
+abbrev pub hash : Option Json → Option (List ℕ)
+hash (some (String s)) = cond (eqb (length s) 64) (unhex s) none
+hash _ = none
+
+-- Keep SHA-256 digests in subject order. A different algorithm does
+-- not match. A malformed SHA-256 value makes the statement unreadable.
+abbrev pub add : List (List ℕ) → Option Json → Option (List (List ℕ))
+add acc none = some acc
+add acc (some v) = elim (hash (some v)) [
+  | none ↦ none
+  | some h ↦ some (acc ++ [ h ])
+]
+
+abbrev pub subject : List (List ℕ) → Option Json → Option (List (List ℕ))
+subject acc (some (Object (member-cons h t))) =
+  add acc (member_of SHA256 (Object (member-cons h t)))
+subject _ _ = none
+
+abbrev pub collect : List (List ℕ) → Items → Option (List (List ℕ))
+collect acc item-nil = some acc
+collect acc (item-cons x xs) = elim (subject acc (member_of DIGEST x)) [
+  | none ↦ none
+  | some next ↦ collect next xs
+]
+
+abbrev pub digests : Option Json → Option (List (List ℕ))
+digests (some (Array a)) = collect [] a
+digests _ = none
+
+abbrev pub statement : Json → List ℕ → Option (List (List ℕ))
+statement j predicate = cond (kind j predicate) (digests (member_of SUBJECT j)) none
+
+abbrev pub IsStatement : List ℕ → List ℕ → List (List ℕ) → Type 0
+IsStatement text predicate ds =
+  (j : Json) × Strict text j × (statement j predicate ≡ some ds)
