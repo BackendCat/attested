@@ -1,0 +1,21 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rattle_library(
+    name = "promise",
+    deps = [
+        "//certificate",
+        "//issuance",
+        "@passhash//hashing/sha256",
+        "//signature",
+        "//third_party/hognose/x509",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "promise_test",
+    size = "small",
+    crate = ":promise",
+)

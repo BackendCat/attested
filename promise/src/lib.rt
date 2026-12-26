@@ -1,0 +1,107 @@
+//! The promise embedded by a certificate transparency log.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use x509::der::{bits, is, tagged};
+
+pub fn signature(key: &[u8], alg: usize, message: &[u8], sig: &[u8]) -> bool
+    ensures { result ≡ specs.signature key.now alg message.now sig.now }
+{
+    let Some((s, e)) = tagged(key, 48, 0, key.len()) else {
+        return false;
+    };
+    let Some((_, a)) = tagged(key, 48, s, e) else {
+        return false;
+    };
+    let Some((i, j)) = bits(key, a, e) else {
+        return false;
+    };
+    let kind = x509::cert::key_kind(key, s, a);
+    if e != key.len() || j != e || kind == 0 {
+        return false;
+    }
+    signature::signed(kind, &key[i..j], alg, message, sig)
+}
+
+fn text(issuer: &[u8], time: u64, tbs: &[u8], extensions: &[u8]) -> Vec<u8>
+    requires { length tbs.now < 16777216 × length extensions.now < 65536 }
+    ensures { result ≡ specs.text issuer.now time tbs.now extensions.now }
+{
+    let mut out = vec![0u8, 0];
+    out.extend_from_slice(&time.to_be_bytes());
+    out.extend_from_slice(&[0, 1]);
+    out.extend_from_slice(&sha256::sha256(issuer));
+    let n = tbs.len();
+    out.extend_from_slice(&[(n / 65536) as u8, ((n / 256) % 256) as u8, (n % 256) as u8]);
+    out.extend_from_slice(tbs);
+    out.extend_from_slice(&(extensions.len() as u16).to_be_bytes());
+    out.extend_from_slice(extensions);
+    out
+}
+
+fn word(b: &[u8], i: usize) -> usize
+    requires { i + 1 < length b.now }
+    ensures { result ≡ specs.word b.now i }
+    ensures { result < 65536 }
+{
+    (b[i] as usize) * 256 + b[i + 1] as usize
+}
+
+fn check(b: &[u8], issuer: &[u8], tbs: &[u8], key: &[u8], start: u64, end: u64) -> bool
+    ensures { result ≡ specs.check b.now issuer.now tbs.now key.now start end }
+{
+    if b.len() < 43 || b[0] != 0 || !is(b, 1, 33, &sha256::sha256(key)) {
+        return false;
+    }
+    let time = u64::from_be_bytes([b[33], b[34], b[35], b[36], b[37], b[38], b[39], b[40]]);
+    if time < start || time > end {
+        return false;
+    }
+    let p = 43 + word(b, 41);
+    if p + 4 > b.len() || b[p + 1] != 3 || p + 4 + word(b, p + 2) != b.len() {
+        return false;
+    }
+    if tbs.len() >= 16777216 {
+        return false;
+    }
+    let m = text(issuer, time, tbs, &b[43..p]);
+    signature(key, b[p] as usize, &m, &b[p + 4..b.len()])
+}
+
+fn embedded(b: &[u8]) -> Option<(usize, usize)>
+    ensures { result ≡ specs.embedded b.now }
+    ensures { (i j : ℕ) → result ≡ Some (i, j) → (i ≤ j) × (j ≤ length b.now) }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return None;
+    };
+    let oid = [6u8, 10, 43, 6, 1, 4, 1, 214, 121, 2, 4, 2];
+    let Some((a, z)) = issuance::field(128, b, c.exts.0, c.exts.1, &oid) else {
+        return None;
+    };
+    let Some((i, j)) = tagged(b, 4, a, z) else {
+        return None;
+    };
+    if j != z || i + 4 > j || i + 2 + word(b, i) != j || i + 4 + word(b, i + 2) != j {
+        return None;
+    }
+    Some((i + 4, j))
+}
+
+/// Both key inputs are DER SubjectPublicKeyInfo. The validity interval
+/// of the certificate log is in milliseconds since the Unix epoch.
+pub fn promised(b: &[u8], issuer: &[u8], key: &[u8], start: u64, end: u64) -> bool
+    ensures { result ≡ specs.promised b.now issuer.now key.now start end }
+{
+    let Some((i, j)) = embedded(b) else {
+        return false;
+    };
+    let Some(tbs) = certificate::without_sct(b) else {
+        return false;
+    };
+    check(&b[i..j], issuer, &tbs, key, start, end)
+}
+
+#[cfg(test)]
+mod tests;
