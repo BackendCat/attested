@@ -1,0 +1,24 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rattle_library(
+    name = "attested",
+    deps = [
+        "//entry",
+        "//envelope",
+        "//identity",
+        "//issuance",
+        "//promise",
+        "//rekor",
+        "//statement",
+        "@passhash//hashing/sha256",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "attested_test",
+    size = "small",
+    crate = ":attested",
+)

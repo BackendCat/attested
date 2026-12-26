@@ -1,0 +1,44 @@
+from Prim.Native.Nat use ℕ
+from Rattle.attested.types use Asked, Bundle, Evidence, Inclusion, Trust
+from Rattle.issuance.specs use issued
+from Rattle.promise.specs use promised
+from Rattle.identity.specs use workflow, signer
+from Rattle.envelope.specs use statement, blob
+from Rattle.entry.specs use dsse, hashedrekord
+from Rattle.rekor.specs use timestamp, tree
+from Rattle.statement.specs use IsStatement
+from Rattle.sha256.specs use sha256
+from native.List use get_elem?
+from std.List use List
+from std.Bool use true
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub Certified : List ℕ → Trust → ℕ → List ℕ → Type 0
+Certified cert trust time key =
+  let a = trust.authority in
+  let ct = trust.ct in
+  (issued cert a.chain a.start a.end time ≡ some key)
+  × (promised cert key ct.key ct.start ct.end ≡ true)
+
+abbrev pub Logged : List ℕ → Inclusion → Trust → Type 0
+Logged body i trust =
+  let log = trust.log in
+  (body ≡ i.body) × (i.log_id ≡ sha256 log.key)
+  × (timestamp body i.time i.place log.key log.start log.end i.promise ≡ true)
+  × (tree body i.index i.size i.path i.tree log.key trust.origin i.note ≡ true)
+
+abbrev pub Attestation : Bundle → Trust → Asked → List ℕ → Type 0
+Attestation b trust ask issuer =
+  Certified b.certificate trust b.inclusion.time issuer
+  × (workflow b.certificate ask.repository ask.workflow ask.branch ≡ true)
+  × (statement b.certificate b.payload b.signature ≡ true)
+  × Logged (dsse b.envelope_hash b.payload b.signature b.certificate) b.inclusion trust
+
+-- The evidence names the actual bytes in every conjunct. In particular
+-- the time used for the authority is the one signed with this body.
+abbrev pub IsAttested : Trust → Asked → List ℕ → Evidence → Type 0
+IsAttested trust ask digest e =
+  Attestation e.bundle trust ask e.issuer_key
+  × IsStatement e.bundle.payload ask.predicate e.digests
+  × (get_elem? e.digests e.subject ≡ some digest)

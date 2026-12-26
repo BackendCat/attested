@@ -1,0 +1,132 @@
+//! Offline evidence that a workflow attested a digest. The workflow
+//! can sign arbitrary bytes. No build or source correspondence follows.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[derive(Drop)]
+pub struct Authority {
+    pub chain: Vec<Vec<u8>>,
+    pub start: u64,
+    pub end: u64,
+}
+
+#[derive(Drop)]
+pub struct Log {
+    pub key: Vec<u8>,
+    pub start: u64,
+    pub end: u64,
+}
+
+/// A selection from the trusted root. Time is in Unix seconds, except
+/// for the CT key, whose validity and signed time use milliseconds.
+#[derive(Drop)]
+pub struct Trust {
+    pub authority: Authority,
+    pub ct: Log,
+    pub log: Log,
+    pub origin: Vec<u8>,
+}
+
+#[derive(Drop)]
+pub struct Asked {
+    pub repository: Vec<u8>,
+    pub workflow: Vec<u8>,
+    pub branch: Option<Vec<u8>>,
+    pub predicate: Vec<u8>,
+}
+
+/// One proof, with a global index for the signed promise and a local
+/// index for the path. Siblings are in root-to-leaf order.
+#[derive(Drop)]
+pub struct Inclusion {
+    pub body: Vec<u8>,
+    pub log_id: [u8; 32],
+    pub time: u64,
+    pub place: usize,
+    pub promise: Vec<u8>,
+    pub index: usize,
+    pub size: usize,
+    pub tree: [u8; 32],
+    pub path: Vec<Vec<u8>>,
+    pub note: Vec<u8>,
+}
+
+#[derive(Drop)]
+pub struct Bundle {
+    pub certificate: Vec<u8>,
+    pub signature: Vec<u8>,
+    pub payload: Vec<u8>,
+    pub envelope_hash: [u8; 32],
+    pub inclusion: Inclusion,
+}
+
+#[derive(Drop)]
+pub struct Evidence {
+    pub bundle: Bundle,
+    pub issuer_key: Vec<u8>,
+    pub digests: Vec<Vec<u8>>,
+    pub subject: usize,
+}
+
+fn certified(b: &[u8], trust: &Trust, time: u64) -> Option<Vec<u8>>
+    ensures { (k : _) → (result ≡ Some k) ↔ specs.Certified b.now trust.now time k }
+{
+    let a = &trust.authority;
+    let ct = &trust.ct;
+    let issuer = issuance::issued(b, &a.chain, a.start, a.end, time)?;
+    if !promise::promised(b, &issuer, &ct.key, ct.start, ct.end) {
+        return None;
+    }
+    Some(issuer)
+}
+
+fn logged(body: &[u8], i: &Inclusion, trust: &Trust) -> bool
+    ensures { (result ≡ true) ↔ specs.Logged body.now i.now trust.now }
+{
+    let log = &trust.log;
+    if body != i.body.as_slice() || i.log_id != sha256::sha256(&log.key) {
+        return false;
+    }
+    if !rekor::timestamp(body, i.time, i.place, &log.key, log.start, log.end, &i.promise) {
+        return false;
+    }
+    rekor::tree(body, i.index, i.size, &i.path, &i.tree, &log.key, &trust.origin, &i.note)
+}
+
+fn attestation(b: &Bundle, trust: &Trust, ask: &Asked) -> Option<Vec<u8>>
+    ensures { (k : _) → (result ≡ Some k) ↔ specs.Attestation b.now trust.now ask.now k }
+{
+    let issuer = certified(&b.certificate, trust, b.inclusion.time)?;
+    if !identity::workflow(&b.certificate, &ask.repository, &ask.workflow, &ask.branch) {
+        return None;
+    }
+    if !envelope::statement(&b.certificate, &b.payload, &b.signature) {
+        return None;
+    }
+    let body = entry::dsse(&b.envelope_hash, &b.payload, &b.signature, &b.certificate);
+    if !logged(&body, &b.inclusion, trust) {
+        return None;
+    }
+    Some(issuer)
+}
+
+/// All eight checks for a decoded DSSE bundle and one choice of trusted
+/// authority, certificate log and Rekor log.
+pub fn verify_attestation(digest: &[u8; 32], b: Bundle, trust: &Trust, ask: &Asked) -> Option<Evidence>
+    ensures sound {
+        (e : _) → result ≡ Some e → (e.bundle ≡ b) × specs.IsAttested trust.now ask.now digest.now e
+    }
+    ensures complete {
+        (e : types.Evidence) → e.bundle ≡ b → specs.IsAttested trust.now ask.now digest.now e
+        → (r : _) × (result ≡ Some r)
+    }
+{
+    let issuer_key = attestation(&b, trust, ask)?;
+    let digests = statement::read(&b.payload, &ask.predicate)?;
+    let subject = statement::locate(&digests, digest)?;
+    Some(Evidence { bundle: b, issuer_key, digests, subject })
+}
+
+#[cfg(test)]
+mod tests;
