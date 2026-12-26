@@ -11,10 +11,10 @@ pub ruleset default_tactic = (auto, with_elements, with_lists)
 
 pub review-returns-in-Some {𝓁} : review-returns-in-Some-goal {𝓁}
 review-returns-in-Some known v ok =
-  let chosen = known.select-trust.ensures.value _ known.in-Some-select.is in
+  let chosen = rw known.pinned-origin.ensures.value at (known.select-trust.ensures.value _ known.in-Some-select.is) in
   let valid = (known.check.ensures.sound _ known.in-Some-check.is).1 in
   let checked : Verified = record {
-      ca = known.loop-a.a; ct = known.loop-c.c; log = known.args.records.now.log;
+      retired = known.retired-retired.result; ca = known.loop-a.a; ct = known.loop-c.c; log = known.args.records.now.log;
       trust = known.in-Some-select.field-0; ask = known.in_ok-ask.field-0;
       evidence = known.in-Some-check.field-0 } in
   subst (Valid known.args.digest.now known.args.root.now) {x = checked} {y = v}

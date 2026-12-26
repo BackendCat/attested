@@ -95,3 +95,15 @@ pub fn statement(text: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
+
+// This is only a hint for which pin to try. The full checkpoint,
+// including its origin, still has to match the selected trusted log.
+pub fn retired(j: &Json) -> bool {
+    let Some(m) = j.get("verificationMaterial") else { return false; };
+    let Some(Json::Array(entries)) = m.get("tlogEntries") else { return false; };
+    let [entry] = entries.as_slice() else { return false; };
+    let Some(p) = entry.get("inclusionProof") else { return false; };
+    let Some(c) = p.get("checkpoint") else { return false; };
+    let Some(Json::String(note)) = c.get("envelope") else { return false; };
+    note.as_bytes().starts_with(super::RETIRED)
+}

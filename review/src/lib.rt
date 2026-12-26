@@ -10,6 +10,7 @@ mod wire;
 ghost { from Rattle.sha256.specs use sha256 };
 
 const ORIGIN: &[u8] = b"rekor.sigstore.dev - 4550998590437189948";
+const RETIRED: &[u8] = b"rekor.sigstore.dev - 1193050959916656506";
 const LOG_ID: &[u8] = b"wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=";
 const PREDICATE: &[u8] = b"https://slsa.dev/provenance/v1";
 
@@ -24,6 +25,7 @@ pub struct Policy {
 
 #[derive(Drop)]
 pub struct Verified {
+    retired: bool,
     ca: usize,
     ct: usize,
     log: usize,
@@ -124,6 +126,15 @@ fn records(root: &[u8]) -> Result<Records, String> {
     Err(String::from("expected the public Rekor v1 key in the root, found no matching record"))
 }
 
+fn pinned(retired: bool) -> &'static [u8]
+    ensures { result.now ≡ specs.origin retired }
+{
+    if retired {
+        return RETIRED;
+    }
+    ORIGIN
+}
+
 fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &Policy) -> Result<Verified, String>
     ensures { (v : _) → result ≡ Ok v → specs.Valid digest.now root.now v }
 {
@@ -134,14 +145,16 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
             }
         }
     }
+    let retired = wire::retired(j);
+    let origin = pinned(retired);
     let mut reason = String::from("expected usable keys in the public root, found no valid combination");
     for a in 0..records.authorities {
         for c in 0..records.logs {
-            let Some(trust) = trusted::select(root, ORIGIN, a, c, records.log) else {
+            let Some(trust) = trusted::select(root, origin, a, c, records.log) else {
                 continue;
             };
             let mut why = "";
-            let Some(bundle) = sigstore::dsse(j, ORIGIN, &mut why) else {
+            let Some(bundle) = sigstore::dsse(j, origin, &mut why) else {
                 return Err(String::from(why));
             };
             let time = bundle.inclusion.time;
@@ -153,7 +166,7 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
             let ask = request(&bundle, policy)?;
             let mut failed = Refusal::Chain;
             if let Some(evidence) = attested::check(digest, bundle, &trust, &ask, &mut failed) {
-                return Ok(Verified { ca: a, ct: c, log: records.log, trust, ask, evidence });
+                return Ok(Verified { retired, ca: a, ct: c, log: records.log, trust, ask, evidence });
             }
             match failed {
                 Refusal::Chain => reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain"),

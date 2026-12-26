@@ -26,11 +26,13 @@ is required, defer installation until you can refresh. Shipping a frozen
 root would have the same problem. Online TUF refresh belongs to gh.
 
 For the public v1 log the program pairs key ID
-`wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=` with exactly
-`rekor.sigstore.dev - 4550998590437189948`. The ID comes from the
-public root. The full name and tree ID were checked independently at
+`wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=` with either
+`rekor.sigstore.dev - 4550998590437189948` or the retired
+`rekor.sigstore.dev - 1193050959916656506`. The ID comes from the
+public root. The current and retired tree IDs were checked independently at
 [the log](https://rekor.sigstore.dev/api/v1/log) on 2026-12-26.
-The URL alone omits the tree ID. Reading it from the bundle would
+The URL alone omits the tree ID. The bundle can select between the two pins.
+Accepting any name from it would
 let the claimant choose a tree. A new tree, even under the same key,
 needs a reviewed change here and in the program. No check of consistency
 between log views or of present repository ownership is made.
