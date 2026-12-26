@@ -99,6 +99,17 @@ with tempfile.TemporaryDirectory() as directory:
         root.write_text(json.dumps(obj))
         check(1, reason="1 to 8")
     root.write_bytes(original)
+    for fields, status in [(256, 0), (257, 1)]:
+        obj = json.loads(original)
+        obj.update(dict.fromkeys(map(str, range(fields - len(obj)))))
+        root.write_text(json.dumps(obj))
+        check(status, reason="256" if status else "")
+    for depth, status in [(128, 0), (129, 1)]:
+        obj = json.loads(original)
+        obj["extra"] = json.loads("[" * (depth - 1) + "0" + "]" * (depth - 1))
+        root.write_text(json.dumps(obj))
+        check(status, reason="128" if status else "")
+    root.write_bytes(original)
     for pair in [first + second, second + first]:
         bundle.write_bytes(pair)
         assert check(0, "--ref", tag) == verdict
@@ -111,6 +122,18 @@ with tempfile.TemporaryDirectory() as directory:
                 b'{"bad":1,"bad":2}', b"\xff", b'{"' + b"x" * 60000 + b'":1}']:
         bundle.write_bytes(bad)
         check(1, reason="expected")
+    bundle.write_bytes(first + b"{")
+    check(1, reason="bundle line 2")
+    bundle.write_bytes(first + b'{"unknown":0}\n')
+    check(1, reason="bundle 2")
+    for field, reason in [("canonicalizedBody", "log entry in base64"),
+                          ("integratedTime", "Unix seconds"),
+                          ("logIndex", "entry number"),
+                          ("inclusionPromise", "time signature")]:
+        obj = json.loads(first)
+        del obj["verificationMaterial"]["tlogEntries"][0][field]
+        bundle.write_text(json.dumps(obj))
+        check(1, reason=reason)
     for n in (64, 65):
         obj = json.loads(first)
         proof = obj["verificationMaterial"]["tlogEntries"][0]["inclusionProof"]

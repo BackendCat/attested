@@ -41,8 +41,12 @@ pub fn verify(file: &[u8], bundles: &[u8], root: &[u8], policy: &Policy) -> Resu
     let digest = sha256::sha256(file);
     let records = records(root)?;
     let lines = lines(bundles)?;
+    let mut position = 0usize;
     for j in &lines {
-        wire::bundle(j)?;
+        position = position.saturating_add(1);
+        if let Err(problem) = wire::bundle(j) {
+            return Err(format!("bundle {position} - {problem}"));
+        }
     }
     let mut failures = String::new();
     let mut index = 0usize;
@@ -50,7 +54,12 @@ pub fn verify(file: &[u8], bundles: &[u8], root: &[u8], policy: &Policy) -> Resu
         index = index.saturating_add(1);
         match review(&digest, j, root, &records, policy) {
             Ok(v) => return Ok(v),
-            Err(reason) => failures.push_str(&format!("bundle {index} - {reason}\n")),
+            Err(reason) => {
+                if index > 1 {
+                    failures.push_str("\n");
+                }
+                failures.push_str(&format!("bundle {index} - {reason}"));
+            }
         }
     }
     Err(failures)
@@ -61,6 +70,16 @@ fn parse(text: &[u8]) -> Result<Json, String> {
         return Err(String::from("expected balanced JSON with at most 256 fields per object and depth 128, found excess or unmatched delimiters"));
     }
     statement::strict(text).ok_or(String::from("expected UTF-8 JSON, found invalid syntax or duplicate names"))
+}
+
+fn record(line: &[u8], previous: usize) -> Result<Json, String> {
+    match parse(line) {
+        Ok(j) => Ok(j),
+        Err(reason) => {
+            let index = previous.saturating_add(1);
+            Err(format!("bundle line {index} - {reason}"))
+        }
+    }
 }
 
 fn lines(text: &[u8]) -> Result<Vec<Json>, String> {
@@ -74,7 +93,8 @@ fn lines(text: &[u8]) -> Result<Vec<Json>, String> {
             if lines.len() >= 30 {
                 return Err(String::from("expected at most 30 bundles, found more"));
             }
-            lines.push(parse(&line)?);
+            let j = record(&line, lines.len())?;
+            lines.push(j);
             line = Vec::new();
         } else {
             line.push(b);
@@ -84,7 +104,8 @@ fn lines(text: &[u8]) -> Result<Vec<Json>, String> {
         if lines.len() >= 30 {
             return Err(String::from("expected at most 30 bundles, found more"));
         }
-        lines.push(parse(&line)?);
+        let j = record(&line, lines.len())?;
+        lines.push(j);
     }
     if lines.is_empty() {
         return Err(String::from("expected at least one bundle, found an empty file"));
@@ -124,7 +145,7 @@ fn records(root: &[u8]) -> Result<Records, String> {
             return Ok(Records { authorities: cas.len(), logs: ct.len(), log });
         }
     }
-    Err(String::from("expected the public Rekor v1 key in the root, found no matching record"))
+    Err(String::from("expected the public Rekor v1 key in the root, found no matching record. Refresh the public root independently"))
 }
 
 fn pinned(retired: bool) -> &'static [u8]
@@ -148,7 +169,7 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
     }
     let retired = wire::retired(j);
     let origin = pinned(retired);
-    let mut reason = String::from("expected usable keys in the public root, found no valid combination");
+    let mut reason = String::from("expected usable keys in the public root, found no valid combination. Refresh the public root independently");
     let mut checked_chain = false;
     let mut checked_log = false;
     for a in 0..records.authorities {
@@ -163,7 +184,7 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
             let time = bundle.inclusion.time;
             if time < trust.authority.start || time > trust.authority.end {
                 if !checked_chain {
-                    reason = format!("expected an authority valid at log time {time}, found an inactive chain");
+                    reason = format!("expected an authority valid at log time {time}, found no active chain. Refresh the public root independently");
                 }
                 continue;
             }
@@ -177,12 +198,12 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
             match failed {
                 Refusal::Chain => {
                     if !checked_log {
-                        reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain");
+                        reason = format!("expected a trusted signing certificate valid at {time}, found no matching chain. Check the public root and the signing date");
                     }
                 }
                 Refusal::CertificateLog => {
                     checked_log = true;
-                    reason = String::from("expected a logged signing certificate, found no valid log signature under these keys");
+                    reason = String::from("expected a logged signing certificate, found no valid log signature under these keys. Check the public root");
                 }
                 other => return Err(explain(other, digest)),
             }
@@ -332,7 +353,7 @@ fn explain(reason: Refusal, digest: &[u8; 32]) -> String {
         Refusal::Entry => "expected the signed statement in the log, found different entry bytes",
         Refusal::LogKey => "expected the public Rekor v1 key, found another log ID",
         Refusal::Time => "expected a signed log time, found an invalid time signature or inactive key",
-        Refusal::Tree => "expected a signed tree containing this entry, found a bad path or checkpoint signature",
+        Refusal::Tree => "expected proof that the public log contains this statement, found a bad path or checkpoint signature",
         Refusal::Statement => "expected in-toto v1 with SLSA provenance v1 and subject digests, found another type or malformed statement",
         Refusal::Digest(ds) => {
             let actual = show(&entry::hex(digest));

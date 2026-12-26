@@ -62,15 +62,18 @@ fn one(j: &Json, field: &str) -> Option<Json> {
     Some(entry.clone())
 }
 
-fn certificate(j: &Json) -> Option<Vec<u8>> {
+fn certificate(j: &Json, why: &mut &'static str) -> Option<Vec<u8>> {
+    *why = "expected a v0.3 Sigstore bundle, found a missing or different media type";
     if !matches(j, "mediaType", b"application/vnd.dev.sigstore.bundle.v0.3+json")
         && !matches(j, "mediaType", b"application/vnd.dev.sigstore.bundle+json;version=0.3") {
         return None;
     }
+    *why = "expected one signing certificate, found missing or incompatible credentials";
     let material = j.get("verificationMaterial")?;
     if material.get("x509CertificateChain").is_some() || material.get("publicKey").is_some() {
         return None;
     }
+    *why = "expected the signing certificate in base64, found missing or malformed certificate bytes";
     bytes(material.get("certificate")?, "rawBytes")
 }
 
@@ -140,13 +143,20 @@ fn inclusion(j: &Json, origin: &[u8], kind: &[u8], why: &mut &'static str) -> Op
         path.push(from_base64_bytes(s.as_bytes())?);
     }
     path.reverse();
-    *why = "expected log body, signed time, index and time signature, found missing or malformed fields";
+    *why = "expected the public log entry in base64, found missing or malformed entry bytes";
+    let body = bytes(&t, "canonicalizedBody")?;
+    *why = "expected the log time in Unix seconds, found a missing or invalid time";
+    let time = number(&t, "integratedTime")?;
+    *why = "expected the entry number in the public log, found a missing or invalid number";
+    let place = number(&t, "logIndex")? as usize;
+    *why = "expected the log's time signature in base64, found a missing or malformed signature";
+    let promise = bytes(t.get("inclusionPromise")?, "signedEntryTimestamp")?;
     Some(Inclusion {
-        body: bytes(&t, "canonicalizedBody")?,
+        body,
         log_id,
-        time: number(&t, "integratedTime")?,
-        place: number(&t, "logIndex")? as usize,
-        promise: bytes(t.get("inclusionPromise")?, "signedEntryTimestamp")?,
+        time,
+        place,
+        promise,
         index,
         size,
         tree,
@@ -171,8 +181,7 @@ pub fn dsse(j: &Json, origin: &[u8], why: &mut &'static str) -> Option<Bundle> {
     if j.get("messageSignature").is_some() || !matches(envelope, "payloadType", b"application/vnd.in-toto+json") {
         return None;
     }
-    *why = "expected a v0.3 bundle with one base64 certificate, found another format or invalid certificate";
-    let certificate = certificate(j)?;
+    let certificate = certificate(j, why)?;
     *why = "expected one base64 signature, found a missing, malformed or extra signature";
     let signature = bytes(&one(envelope, "signatures")?, "sig")?;
     *why = "expected a base64 statement, found missing or malformed payload";
@@ -195,7 +204,7 @@ fn message(j: &Json, trust: &Trust) -> Option<Blob> {
         return None;
     }
     Some(Blob {
-        certificate: certificate(j)?,
+        certificate: certificate(j, &mut "")?,
         signature: bytes(signature, "signature")?,
         digest: hash(bytes(digest, "digest")?)?,
         inclusion: inclusion(j, &trust.origin, b"hashedrekord", &mut "")?,

@@ -36,7 +36,7 @@ fn main() -> u8
     match judge_files(artifact, bundle, root, &policy) {
         Ok(status) => status,
         Err(Failure::Refused(reason)) => {
-            say(2, &format!("refused: {reason}"));
+            say(2, &format!("refused: {reason}\nCheck the release, the file and its bundle before installing. Do not trust values from a refused bundle."));
             1
         }
         Err(Failure::Io(reason)) => {
