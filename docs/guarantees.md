@@ -83,3 +83,7 @@ All of these are in one theorem, `IsAttested` in `parts/attested/specs`, about t
 - **That a pipe keeps the status.** `attested verify .. | tee log && install ..` installs after a refusal, since the shell takes the status of `tee`. Say
   `set -o pipefail` in such a script.
 - **Reasons.** No proof covers them. If one looks wrong, compare with `gh attestation verify`.
+
+## Rebuilding a release
+
+In a source checkout on Linux x86-64 with Bazelisk as bazel, Git, curl, zstd, GNU tar, gzip and a C toolchain, `tools/rebuild.sh vX.Y.Z` fetches the tag, checks the pinned Rattle compiler package, builds the program and compares the whole archive byte for byte with the download.
