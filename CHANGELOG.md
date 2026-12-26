@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 - 2026-12-26
+
+The archive includes the README, its documents and an offline example. Verify the vintage 0.1.0 download against its GitHub record and the Sigstore root from the day it was signed. See examples/README.md. Nothing in the program changed.
+
 ## 0.1.0 - 2026-12-26
 
 The first version. [docs/guarantees.md](docs/guarantees.md) lists what it promises, and what holds each promise.
