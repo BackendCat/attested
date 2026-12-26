@@ -1,0 +1,97 @@
+//! Admit only the bundle field names of the supported protobuf profile.
+//! The signed statement is extensible. Reject case aliases for names
+//! that would otherwise have a different meaning to a Go JSON reader.
+
+use coilson::Json;
+
+fn only(j: &Json, part: &str, allowed: &[&str]) -> Result<(), String> {
+    let Json::Object(fields) = j else {
+        return Err(format!("expected an object for {part}, found another JSON type"));
+    };
+    for (name, _) in fields {
+        let mut known = false;
+        for candidate in allowed {
+            if name.as_str() == *candidate {
+                known = true;
+                break;
+            }
+        }
+        if !known {
+            let key = super::show(name.as_bytes());
+            return Err(format!("expected standard fields in {part}, found unsupported field '{key}'"));
+        }
+    }
+    Ok(())
+}
+
+pub fn bundle(j: &Json) -> Result<(), String> {
+    only(j, "bundle", &["mediaType", "verificationMaterial", "dsseEnvelope"])?;
+    let Some(envelope) = j.get("dsseEnvelope") else {
+        return Err(String::from("expected a signed statement, found no dsseEnvelope"));
+    };
+    only(envelope, "signed statement envelope", &["payloadType", "payload", "signatures"])?;
+    if let Some(Json::Array(signatures)) = envelope.get("signatures") {
+        for item in signatures {
+            only(item, "signature", &["sig"])?;
+        }
+    }
+    let Some(material) = j.get("verificationMaterial") else {
+        return Err(String::from("expected signing credentials, found no verificationMaterial"));
+    };
+    only(material, "verification material", &["certificate", "tlogEntries", "timestampVerificationData"])?;
+    if let Some(cert) = material.get("certificate") {
+        only(cert, "certificate", &["rawBytes"])?;
+    }
+    if let Some(Json::Array(entries)) = material.get("tlogEntries") {
+        for item in entries {
+            entry(item)?;
+        }
+    }
+    Ok(())
+}
+
+fn entry(j: &Json) -> Result<(), String> {
+    only(j, "log entry", &["canonicalizedBody", "inclusionPromise", "inclusionProof",
+        "integratedTime", "kindVersion", "logId", "logIndex"])?;
+    if let Some(id) = j.get("logId") {
+        only(id, "log ID", &["keyId"])?;
+    }
+    if let Some(kind) = j.get("kindVersion") {
+        only(kind, "entry type", &["kind", "version"])?;
+    }
+    if let Some(promise) = j.get("inclusionPromise") {
+        only(promise, "time signature", &["signedEntryTimestamp"])?;
+    }
+    if let Some(proof) = j.get("inclusionProof") {
+        only(proof, "log path", &["checkpoint", "hashes", "logIndex", "rootHash", "treeSize"])?;
+        if let Some(checkpoint) = proof.get("checkpoint") {
+            only(checkpoint, "checkpoint", &["envelope"])?;
+        }
+    }
+    Ok(())
+}
+
+fn aliases(j: &Json, names: &[&str]) -> Result<(), String> {
+    if let Json::Object(fields) = j {
+        for (key, _) in fields {
+            for &name in names {
+                if key.as_str() != name && key.as_bytes().eq_ignore_ascii_case(name.as_bytes()) {
+                    let found = super::show(key.as_bytes());
+                    return Err(format!("expected '{name}' in the signed statement, found ambiguous '{found}'"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn statement(text: &[u8]) -> Result<(), String> {
+    let j = super::parse(text)?;
+    aliases(&j, &["_type", "predicateType", "predicate", "subject"])?;
+    if let Some(Json::Array(items)) = j.get("subject") {
+        for item in items {
+            aliases(item, &["name", "digest"])?;
+        }
+    }
+    Ok(())
+}

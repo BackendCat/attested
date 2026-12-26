@@ -5,6 +5,8 @@
 use attested::{Asked, Bundle, Evidence, Refusal, Trust};
 use coilson::Json;
 
+mod wire;
+
 ghost { from Rattle.sha256.specs use sha256 };
 
 const ORIGIN: &[u8] = b"rekor.sigstore.dev - 4550998590437189948";
@@ -16,6 +18,7 @@ pub struct Policy {
     pub repo: Vec<u8>,
     pub workflow: Option<Vec<u8>>,
     pub branch: Option<Vec<u8>>,
+    pub repository_id: Option<Vec<u8>>,
     pub commit: Option<Vec<u8>>,
 }
 
@@ -35,6 +38,9 @@ pub fn verify(file: &[u8], bundles: &[u8], root: &[u8], policy: &Policy) -> Resu
     let digest = sha256::sha256(file);
     let records = records(root)?;
     let lines = lines(bundles)?;
+    for j in &lines {
+        wire::bundle(j)?;
+    }
     let mut failures = String::new();
     let mut index = 0usize;
     for j in &lines {
@@ -121,16 +127,10 @@ fn records(root: &[u8]) -> Result<Records, String> {
 fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &Policy) -> Result<Verified, String>
     ensures { (v : _) → result ≡ Ok v → specs.Valid digest.now root.now v }
 {
-    if let Some(Json::Object(fields)) = j.get("verificationMaterial") {
-        for (name, value) in fields {
-            match name.as_str() {
-                "certificate" | "tlogEntries" => {}
-                "timestampVerificationData" => {
-                    if !matches!(value, Json::Object(entries) if entries.is_empty()) {
-                        return Err(String::from("expected Rekor v1 without additional timestamps, found unsupported timestamp evidence"));
-                    }
-                }
-                _ => return Err(String::from("expected certificate and log records, found unknown verification material")),
+    if let Some(material) = j.get("verificationMaterial") {
+        if let Some(value) = material.get("timestampVerificationData") {
+            if !matches!(value, Json::Object(entries) if entries.is_empty()) {
+                return Err(String::from("expected a public Rekor v1 entry without additional timestamps, found unsupported timestamp evidence"));
             }
         }
     }
@@ -166,9 +166,7 @@ fn review(digest: &[u8; 32], j: &Json, root: &[u8], records: &Records, policy: &
 }
 
 fn request(bundle: &Bundle, policy: &Policy) -> Result<Asked, String> {
-    if !statement::narrow(&bundle.payload) {
-        return Err(String::from("expected signed JSON within 256 fields and depth 128, found oversized or unbalanced objects"));
-    }
+    wire::statement(&bundle.payload)?;
     let cert = &bundle.certificate;
     let source = claim(cert, 12, "source repository")?;
     let mut url = b"https://github.com/".to_vec();
@@ -204,6 +202,12 @@ fn request(bundle: &Bundle, policy: &Policy) -> Result<Asked, String> {
     }
     if let Some(requested) = &policy.branch {
         expect("source ref", requested, &branch)?;
+    } else if branch.starts_with(b"refs/pull/") {
+        let found = show(&branch);
+        return Err(format!("expected a branch or tag, found '{found}' (pull requests require an explicit --ref)"));
+    }
+    if let Some(id) = &policy.repository_id {
+        expect("repository number", id, &claim(cert, 15, "repository number")?)?;
     }
     if let Some(requested) = &policy.commit {
         expect("source commit", requested, &commit)?;
@@ -310,12 +314,15 @@ fn optional(value: &Option<Vec<u8>>) -> String {
 pub fn verdict(v: &Verified) -> Vec<u8> {
     let repo = show(&v.ask.repository);
     let workflow = show(&v.ask.workflow);
-    let branch = match &v.ask.branch {
-        Some(name) => show(name),
-        None => String::from("<unknown>"),
-    };
+    let branch = optional(&v.ask.branch);
     let commit = optional(&v.ask.commit);
+    let number = optional(&v.ask.repository_id);
+    let cert = &v.evidence.bundle.certificate;
+    let trigger = optional(&identity::told(cert, 20));
+    let runner = optional(&identity::told(cert, 11));
+    let start = optional(&identity::told(cert, 18));
+    let subject = show(&v.evidence.subject_name);
     let time = v.evidence.bundle.inclusion.time;
-    let line = format!("GitHub Actions signed a statement for this file's SHA-256.\nRepository: {repo}\nSigner workflow: {workflow}\nSource ref: {branch}\nSource commit: {commit}\nLog time (Unix seconds UTC): {time}\nThis does not establish how the file was built or whether it is safe to install.");
+    let line = format!("GitHub Actions signed a statement for this file's SHA-256.\nRepository: {repo}\nRepository number: {number}\nSigner workflow: {workflow}\nSource ref: {branch}\nSource commit: {commit}\nTrigger: {trigger}\nRunner: {runner}\nStarting workflow: {start}\nSubject name: {subject}\nLog time (Unix seconds UTC): {time}\nThis does not establish how the file was built or whether it is safe to install.");
     line.as_bytes().to_vec()
 }

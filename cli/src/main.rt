@@ -15,7 +15,7 @@ use review::{Policy, verify};
 const BLOCK: usize = 65536;
 const ARTIFACT: usize = 134217728;
 const JSON: usize = 1048576;
-const USAGE: &str = "usage: attested verify FILE --bundle BUNDLE --repo OWNER/NAME [--workflow PATH] [--ref REF] [--commit SHA] [--root trusted_root.json]";
+const USAGE: &str = "usage: attested verify FILE --bundle BUNDLE --repo OWNER/NAME [--repo-id NUMBER] [--workflow PATH] [--ref REF] [--commit SHA] [--root trusted_root.json]";
 
 #[derive(Drop)]
 enum Failure {
@@ -67,6 +67,7 @@ fn flags(args: &mut Args) -> Option<(OsString, OsString, Policy)>
     let mut bundle = None;
     let mut root = None;
     let mut repo = None;
+    let mut repository_id = None;
     let mut workflow = None;
     let mut branch = None;
     let mut commit = None;
@@ -83,6 +84,13 @@ fn flags(args: &mut Args) -> Option<(OsString, OsString, Policy)>
             return None;
         } else if flag == b"--repo" && repo.is_none() && repository(value) {
             repo = Some(value.to_vec());
+        } else if flag == b"--repo-id" && repository_id.is_none() {
+            for &b in value {
+                if !b.is_ascii_digit() {
+                    return None;
+                }
+            }
+            repository_id = Some(value.to_vec());
         } else if flag == b"--workflow" && workflow.is_none() && value.starts_with(b".github/workflows/") {
             workflow = Some(value.to_vec());
         } else if flag == b"--ref" && branch.is_none() && value.starts_with(b"refs/") {
@@ -95,7 +103,7 @@ fn flags(args: &mut Args) -> Option<(OsString, OsString, Policy)>
     }
 
     let root = root.unwrap_or(b"/etc/attested/trusted_root.json".to_vec());
-    let policy = Policy { repo: repo?, workflow, branch, commit };
+    let policy = Policy { repo: repo?, repository_id, workflow, branch, commit };
     Some((path(&bundle?)?, path(&root)?, policy))
 }
 
