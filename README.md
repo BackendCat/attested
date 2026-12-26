@@ -223,3 +223,5 @@ Did it find something, or miss something? [Tell us](https://github.com/BackendCa
 ## License
 
 MIT, see [LICENSE](LICENSE). It contains code of exograph, hognose and coilson, Apache-2.0: [third_party](third_party/README.md).
+
+AI agents (Claude and Codex) wrote the code, the proofs and the texts. [docs/guarantees.md](docs/guarantees.md) says what is proved, what is tested and what is trusted.
