@@ -26,7 +26,7 @@ enum Failure {
 fn main() -> u8
     always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
     ensures io {
-        result ≡ 0 → specs.IsVerified (specs.paths_in this-call.inputs.arguments) io.log × specs.IsSaid io.log
+        result ≡ 0 → specs.IsSaid (specs.paths_in this-call.inputs.arguments).artifact io.log
     }
 {
     let Some((artifact, bundle, root, policy)) = options(&mut env::args()) else {
@@ -150,8 +150,7 @@ fn judge_files(artifact: OsString, bundle: OsString, root: OsString, policy: &Po
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging (record { artifact = artifact; bundle = bundle; root = root })) io.log }
     ensures io {
-        result ≡ Ok 0 → specs.WasVerified (record { artifact = artifact; bundle = bundle; root = root }) this-call.ends
-        × specs.WasSaid this-call.ends
+        result ≡ Ok 0 → specs.WasSaid (record { artifact = artifact; bundle = bundle; root = root }) this-call.ends
     }
 {
     judge(artifact, bundle, root, policy)
@@ -163,7 +162,7 @@ fn judge(artifact: OsString, bundle: OsString, root: OsString, policy: &Policy) 
     requires are_paths { specs.IsPath artifact × specs.IsPath bundle × specs.IsPath root }
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging paths) io.log }
-    ensures io { result ≡ Ok 0 → specs.WasVerified paths this-call.ends × specs.WasSaid this-call.ends }
+    ensures io { result ≡ Ok 0 → specs.WasSaid paths this-call.ends }
 {
     let Ok(mut artifact) = File::open(artifact) else {
         return Err(Failure::Io(String::from("cannot open artifact")));
