@@ -126,3 +126,22 @@ fn mixed_algorithms()
     assert_eq!(locate(&ds, &[171; 32]), Some(0));
     assert!(read(bad, b"p").is_none());
 }
+
+#[test]
+fn width()
+    panics_only_if { ⊤ }
+{
+    let mut object = b"[{\"nested\":{\"x\":\"\\\":{}[]\"".to_vec();
+    for i in 1..256 {
+        object.extend_from_slice(format!(",\"k{i}\":0").as_bytes());
+    }
+    let mut at_limit = object.clone();
+    at_limit.extend_from_slice(b"}}]");
+    object.extend_from_slice(b",\"last\":0}}]");
+
+    assert!(strict(&at_limit).is_some());
+    assert!(super::narrow(&at_limit));
+    assert!(!super::narrow(&object));
+    assert!(super::narrow(&[b'['; 128]));
+    assert!(!super::narrow(&[b'['; 129]));
+}

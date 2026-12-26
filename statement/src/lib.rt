@@ -170,3 +170,46 @@ pub fn locate(ds: &[Vec<u8>], digest: &[u8]) -> Option<usize>
 
 #[cfg(test)]
 mod tests;
+
+/// Admission check before strict parsing. Every JSON member has one
+/// colon outside strings. Leave grammar and decoded key equality to
+/// the full parser so this check can only refuse extra inputs.
+pub fn narrow(text: &[u8]) -> bool {
+    let mut counts = Vec::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    for &byte in text {
+        if escaped {
+            escaped = false;
+        } else if quoted && byte == b'\\' {
+            escaped = true;
+        } else if byte == b'"' {
+            quoted = !quoted;
+        } else if !quoted {
+            match byte {
+                b'{' | b'[' => {
+                    if counts.len() >= 128 {
+                        return false;
+                    }
+                    counts.push(0usize);
+                }
+                b'}' | b']' => {
+                    if counts.pop().is_none() {
+                        return false;
+                    }
+                }
+                b':' => {
+                    let Some(n) = counts.last_mut() else {
+                        return false;
+                    };
+                    if *n >= 256 {
+                        return false;
+                    }
+                    *n += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    true
+}

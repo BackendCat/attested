@@ -21,5 +21,5 @@ fn main() -> u8 {
         object.extend_from_slice(format!(",\"k{i}\":0").as_bytes());
     }
     object.push(b'}');
-    if statement::strict(&object).is_some() { 0 } else { 1 }
+    if statement::narrow(&object) && statement::strict(&object).is_some() { 0 } else { 1 }
 }
