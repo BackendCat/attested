@@ -6,6 +6,7 @@ rattle_library(
     name = "rekor",
     deps = [
         "//promise",
+        "//merkle",
         "//entry",
         "//envelope",
         "@passhash//hashing/sha256",

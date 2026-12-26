@@ -46,5 +46,29 @@ pub fn timestamp(body: &[u8], time: u64, place: usize, key: &[u8], start: u64, e
     signs(key, &promise(body, time, key, place), sig)
 }
 
+fn checkpoint(origin: &[u8], size: usize, hash: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.checkpoint origin.now size hash.now }
+{
+    let mut first = origin.to_vec();
+    first.push(10);
+    let prefix = join(&first, &decimal(size), b"\n");
+    join(&prefix, &base64(hash), b"\n")
+}
+
+/// The root is computed from the entry. Both the supplied root and the
+/// signature on the checkpoint must agree with this computation.
+pub fn tree(body: &[u8], index: usize, size: usize, path: &[Vec<u8>], hash: &[u8; 32],
+            key: &[u8], origin: &[u8], note: &[u8]) -> bool
+    ensures { result ≡ specs.tree body.now index size path.now hash.now key.now origin.now note.now }
+{
+    let Some(root) = merkle::root(index, size, path, body) else {
+        return false;
+    };
+    if !x509::der::is(hash, 0, hash.len(), &root) {
+        return false;
+    }
+    signs(key, &checkpoint(origin, size, &root), note)
+}
+
 #[cfg(test)]
 mod tests;

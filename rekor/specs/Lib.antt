@@ -6,6 +6,7 @@ from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use none, some
 from Rattle.x509.specs.Cert use spki
 from Rattle.x509.specs.Der use is
+from Rattle.merkle.specs use root
 from Rattle.promise.specs use signature
 from Rattle.entry.specs use base64, hex
 from Rattle.sha256.specs use sha256
@@ -44,3 +45,14 @@ signs key message sig = elim (spki key 0 (length key)) [
 abbrev pub timestamp : List ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → Bool
 timestamp body time place key start end sig =
   leb start time && leb time end && signs key (promise body time key place) sig
+
+-- C2SP checkpoint. The final LF is part of the signed note.
+abbrev pub checkpoint : List ℕ → ℕ → List ℕ → List ℕ
+checkpoint origin size hash =
+  origin ++ [ 10 ] ++ of_natural size ++ [ 10 ] ++ base64 hash ++ [ 10 ]
+
+abbrev pub tree : List ℕ → ℕ → ℕ → List (List ℕ) → List ℕ → List ℕ → List ℕ → List ℕ → Bool
+tree body index size path hash key origin note = elim (root index size path body) [
+  | none ↦ false
+  | some h ↦ is hash 0 (length hash) h && signs key (checkpoint origin size h) note
+]
