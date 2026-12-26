@@ -24,7 +24,6 @@ from std.Path use ◌≡◌
 pub record Paths : Type 0 where
   pub artifact : List ℕ
   pub bundle : List ℕ
-
   pub root : List ℕ
 
 abbrev pub paths_in : List (List ℕ) → Paths
@@ -49,13 +48,19 @@ pub record IsWholeFile (path bytes : List ℕ) (calls : List Exchange) : Type 0 
   pub gives_nothing : last.result ≡ pos 0
   pub are_all : before ++ [ last ] ≡ calls
 
-abbrev pub Evidence : List ℕ → Type 0
-Evidence text = (root : List ℕ) × (v : Verified) × Valid (sha256 text) root v
+abbrev pub ReadRoot : List ℕ → Log → Type 0
+ReadRoot root now =
+  (path : List ℕ) × (calls later : List Exchange) × IsWholeFile path root calls
+  × (calls ++ later ≡ history 3 now)
+
+abbrev pub Evidence : List ℕ → Log → Type 0
+Evidence text now =
+  (root : List ℕ) × (v : Verified) × Valid (sha256 text) root v × ReadRoot root now
 
 abbrev pub IsVerified : Paths → Log → Type 0
 IsVerified paths now =
   (text : List ℕ) × (calls later : List Exchange) × IsWholeFile paths.artifact text calls × (calls ++ later ≡ history 1 now)
-  × Evidence text
+  × Evidence text now
 
 abbrev pub IsSaid : Log → Type 0
 IsSaid now =

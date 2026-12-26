@@ -12,7 +12,7 @@ from Rattle.std.specs.System.Fs.Clauses use
   Added, IsOpen, IsStart, IsWrite, MayDo, MayStart, OpenFile, Opened, Progress, after, file_for, if_ok, next, progress
 use Rattle.attested_cli.crate.needs as needs
 from Rattle.attested_cli.specs use
-  Evidence, Finished, HasRead, IsNext, Judging, Paths, WasVerified, WasSaid, closes, opened, opens_bundle,
+  Evidence, ReadRoot, Finished, HasRead, IsNext, Judging, Paths, WasVerified, WasSaid, closes, opened, opens_bundle,
   opens_artifact, opens_root, says_verified, starts
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
@@ -55,16 +55,26 @@ was_said output after_it call line run is_output one_run is (_, made) text says 
   (output.calls, later, call, text, subst (λ line. IsWrite 1 line call) says is, whole ∙ ap (λ line. pos (length line)) says,
    are_all ∙ ap (λ id. history id now) is_output)
 
+root_read : (path : List ℕ) {result : Result OpenFile ℕ} (dir : Progress)
+  (it : Opened errno (next dir) (IsOpen (path ++ [ 0 ])) result) (file : OpenFile) (read : Session) (text : List ℕ)
+  → result ≡ Ok file → suc dir.opened ≡ 3 → Finished path text file.session read
+  → (now : Log) → MayBe dir.run now → ReadRoot text now
+root_read path dir it file read text is third (whole, made, same_id, same_run) now is_now =
+  let from = same_after (next dir) it.0 (did_open errno dir _ it is) in
+  let (later, are_all) = made now (subst (λ run. MayBe run now) (sym (same_run ∙ from.0)) is_now) in
+  let is_root : read.id ≡ 3 = same_id ∙ from.1 ∙ third in
+  (path, read.calls, later, whole, are_all ∙ (λ i. history (is_root i) now))
+
 -- Later calls preserve the completed read and its evidence.
 was_verified : (paths : Paths) {E : Type 0} {result : Result OpenFile E} (error : ℕ → E) (dir : Progress)
   (it : Opened error (next dir) (IsOpen (paths.artifact ++ [ 0 ])) result) (file : OpenFile) (read : Session) (text : List ℕ)
-  → result ≡ Ok file → dir.opened ≡ 0 → Finished paths.artifact text file.session read → Evidence text
+  → result ≡ Ok file → dir.opened ≡ 0 → Finished paths.artifact text file.session read → ((now : Log) → MayBe dir.run now → Evidence text now)
   → WasVerified paths dir.run
 was_verified paths error dir it file read text is is_first (whole, made, same_id, same_run) holds now is_now =
   let from = same_after (next dir) it.0 (did_open error dir _ it is) in
   let (later, are_all) = made now (subst (λ run. MayBe run now) (sym (same_run ∙ from.0)) is_now) in
   let is_artifact : read.id ≡ 1 = same_id ∙ from.1 ∙ ap suc is_first in
-  (text, read.calls, later, whole, are_all ∙ (λ i. history (is_artifact i) now), holds)
+  (text, read.calls, later, whole, are_all ∙ (λ i. history (is_artifact i) now), holds now is_now)
 
 mod _ {𝓁} (paths : Paths) where
   begins : MayStart (ghost_for {𝓁} (Judging paths))
@@ -203,12 +213,19 @@ judge-write-requires-clause-allowed ghosts known =
   let last = next (progress known.this-call.ends known.open-root.io) in
   let to = same_after last a_start known.stdout_session-output.ensures.io.0.0 in
   let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
-  let holds : Evidence known.deref.result.now =
-    (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0) in
+  let read_root = root_read ghosts.paths.root (progress known.this-call.ends known.open-bundle.io)
+      (named_so (progress known.this-call.ends known.open-bundle.io) known.requires.plain.are_named.2 known.open-root.ensures.io.0)
+      known.in-Ok-open-2.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end-2.field-0
+      known.in-Ok-open-2.is third (known.read_to_end-root_bytes.ensures.value _ known.in-Some-read_to_end-2.is) in
+  let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-3.result.now =
+      grind only (with_lists, known.deref-3.ensures.value) in
+  let holds : (now : Log) → MayBe known.this-call.ends now → Evidence known.deref.result.now now =
+    λ now later. (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0,
+        subst (λ root. ReadRoot root now) same (read_root now later)) in
   let verified = was_verified ghosts.paths errno (progress known.this-call.ends known.io.old)
       (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-artifact.ensures.io.0)
       known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is known.requires.io
-      (known.read_to_end-artifact_bytes.ensures.value _ known.in-Some.is) (subst Evidence is_text holds) in
+      (known.read_to_end-artifact_bytes.ensures.value _ known.in-Some.is) (λ now later. subst (λ text. Evidence text now) is_text (holds now later)) in
   let is_line : known.deref-4.result.now ≡ known.verdict-line.result ++ [ 10 ] =
       grind only (with_lists, known.deref-4.ensures.value, known.push.ensures.value) in
   may_say ghosts.paths known.this-call.ends known.stdout_session-output.result known.deref-4.result.now (to.1 ∙ fourth) to.0
@@ -223,12 +240,19 @@ judge-returns ghosts known =
       ap suc (one_more known.open-bundle.io known.open-root.io known.open-root.ensures.io.0.0 2 known.open-root.ensures.io.1 (omega only third)) in
   let to = same_after (next (progress known.this-call.ends known.open-root.io)) a_start known.stdout_session-output.ensures.io.0.0 in
   let is_text : known.deref.result.now ≡ known.in-Some.field-0 = grind (with_lists, known.deref.ensures.value) in
-  let holds : Evidence known.deref.result.now =
-    (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0) in
+  let read_root = root_read ghosts.paths.root (progress known.this-call.ends known.open-bundle.io)
+      (named_so (progress known.this-call.ends known.open-bundle.io) known.requires.plain.are_named.2 known.open-root.ensures.io.0)
+      known.in-Ok-open-2.field-0 known.borrow-read_to_end-3.new.session known.in-Some-read_to_end-2.field-0
+      known.in-Ok-open-2.is third (known.read_to_end-root_bytes.ensures.value _ known.in-Some-read_to_end-2.is) in
+  let same : known.in-Some-read_to_end-2.field-0 ≡ known.deref-3.result.now =
+      grind only (with_lists, known.deref-3.ensures.value) in
+  let holds : (now : Log) → MayBe known.this-call.ends now → Evidence known.deref.result.now now =
+    λ now later. (known.deref-3.result.now, known.in-Ok-verify.field-0, (known.verify.ensures.value _ known.in-Ok-verify.is).0,
+        subst (λ root. ReadRoot root now) same (read_root now later)) in
   let verified = was_verified ghosts.paths errno (progress known.this-call.ends known.io.old)
       (named_so (progress known.this-call.ends known.io.old) known.requires.plain.are_named.0 known.open-artifact.ensures.io.0)
       known.in-Ok.field-0 known.borrow-read_to_end.new.session known.in-Some.field-0 known.in-Ok.is known.requires.io
-      (known.read_to_end-artifact_bytes.ensures.value _ known.in-Some.is) (subst Evidence is_text holds) in
+      (known.read_to_end-artifact_bytes.ensures.value _ known.in-Some.is) (λ now later. subst (λ text. Evidence text now) is_text (holds now later)) in
   let is_line : known.deref-4.result.now ≡ known.verdict-line.result ++ [ 10 ] =
       grind only (with_lists, known.deref-4.ensures.value, known.push.ensures.value) in
   record {
