@@ -382,11 +382,15 @@ def check_dates(binary, tmp):
     root = tmp / "root.jsonl"
     (tmp / "bundle.jsonl").write_bytes(compact(bundle(CASES[0])))
     threshold = TIME - 90 * 86400
-    for stamp, warns in [(-1, True), (threshold, True), (threshold + 0.5, False), (TIME + 1, False)]:
+    for stamp, days in [(-1, (TIME + 1) // 86400), (threshold, 90), (threshold + 0.5, 0), (TIME + 1, 0)]:
         os.utime(root, (stamp, stamp))
         result = subprocess.run([binary, "verify", "program", "--bundle", "bundle.jsonl", "--repo", "made/tool",
                                  "--root", root, "--tag", "v1"], cwd=tmp, capture_output=True, timeout=60)
-        assert result.returncode == 0 and (b"warning:" in result.stderr) == warns, (stamp, result)
+        assert result.returncode == 0 and result.stdout.startswith(b"GitHub Actions signed"), (stamp, result)
+        if days:
+            assert f"warning: the root file was last written {days} days before".encode() in result.stderr, result
+        else:
+            assert not result.stderr, result
     os.utime(root)
 
 
