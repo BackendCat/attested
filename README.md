@@ -165,7 +165,7 @@ jobs:
       - run: |
           url=https://github.com/jqlang/jq/releases
           curl -fsSLO --retry 2 "$url/download/jq-1.8.2/{jq-linux-amd64,jq-attestation.json}"
-      - uses: BackendCat/attested@1ff76ecaeee3070368c3e3efa10d555bb93c918a
+      - uses: BackendCat/attested@0c272e41d9171a8a5a3dfc75e47c935d0fdfa9a0
         with:
           file: jq-linux-amd64
           bundle: jq-attestation.json
@@ -174,7 +174,7 @@ jobs:
           workflow: ci.yml
 ```
 
-The Action runs attested 0.2.1. It streams one download and reads up to 1 MiB each for the record and the root file.
+The Action runs attested 0.2.2. It streams one download and reads up to 1 MiB each for the record and the root file.
 It can accept a file built for another processor by the same workflow at the same tag. Check the platform separately.
 For offline batches use the separate `attested-batch` command.
 
