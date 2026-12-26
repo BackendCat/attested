@@ -208,7 +208,7 @@ fn origin_name(origin: &[u8]) -> Vec<u8>
 pub fn select(text: &[u8], origin: &[u8], a: usize, c: usize, r: usize) -> Option<Trust>
     ensures { (t : _) → result ≡ Some t → specs.Selected text.now origin.now a c r t }
 {
-    if text.len() > 1048576 {
+    if text.len() > 1048576 || !statement::narrow(text) {
         return None;
     }
     let j = statement::strict(text)?;

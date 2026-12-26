@@ -177,6 +177,10 @@ pub fn dsse(j: &Json, origin: &[u8], why: &mut &'static str) -> Option<Bundle> {
     let signature = bytes(&one(envelope, "signatures")?, "sig")?;
     *why = "expected a base64 statement, found missing or malformed payload";
     let payload = bytes(envelope, "payload")?;
+    *why = "expected a statement within JSON limits, found more than 256 fields, excess depth or unmatched delimiters";
+    if !statement::narrow(&payload) {
+        return None;
+    }
 
     let inclusion = inclusion(j, origin, b"dsse", why)?;
     *why = "expected an envelope hash, found a malformed log body";
@@ -201,7 +205,7 @@ fn message(j: &Json, trust: &Trust) -> Option<Blob> {
 pub fn verify_attestation(digest: &[u8; 32], text: &[u8], trust: &Trust, ask: &Asked) -> Option<Evidence>
     ensures { (e : _) → result ≡ Some e → IsAttested trust.now ask.now digest.now e }
 {
-    if text.len() > 1048576 {
+    if text.len() > 1048576 || !statement::narrow(text) {
         return None;
     }
     let j = statement::strict(text)?;
@@ -230,7 +234,7 @@ pub fn verify_lines(digest: &[u8; 32], text: &[u8], trust: &Trust, ask: &Asked) 
 pub fn verify_blob(digest: &[u8; 32], text: &[u8], trust: &Trust, who: &Signer) -> Option<BlobEvidence>
     ensures { (e : _) → result ≡ Some e → IsSigned trust.now who.now digest.now e }
 {
-    if text.len() > 1048576 {
+    if text.len() > 1048576 || !statement::narrow(text) {
         return None;
     }
     let j = statement::strict(text)?;
