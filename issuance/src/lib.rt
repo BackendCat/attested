@@ -5,6 +5,106 @@
 
 use x509::der::{is, tagged};
 
+// RFC 5280 sections 4.1.2.1 and 4.1.2.2. A leading zero is necessary
+// exactly when the next byte has its sign bit set.
+fn serial(b: &[u8], p: usize, end: usize) -> bool
+    requires { end ≤ length b.now }
+    ensures { result ≡ specs.serial b.now p end }
+{
+    let Some((i, j)) = tagged(b, 2, p, end) else {
+        return false;
+    };
+    if i == j || j - i > 20 || b[i] >= 128 {
+        return false;
+    }
+    b[i] > 0 || (i + 1 < j && b[i + 1] >= 128)
+}
+
+fn header(b: &[u8], p: usize, end: usize) -> bool
+    requires { end ≤ length b.now }
+    ensures { result ≡ specs.header b.now p end }
+{
+    let Some((s, e)) = tagged(b, 48, p, end) else {
+        return false;
+    };
+    let Some((i, j)) = tagged(b, 160, s, e) else {
+        return false;
+    };
+    is(b, i, j, &[2, 1, 2]) && serial(b, j, e)
+}
+
+fn oid(b: &[u8]) -> bool
+    ensures { result ≡ specs.oid true b.now }
+{
+    let mut start = true;
+    for x in b {
+        if start && *x == 128 {
+            return false;
+        }
+        start = *x < 128;
+    }
+    start
+}
+
+// Check the remainder too, even after finding id-kp-codeSigning.
+fn purposes(b: &[u8], first: usize, end: usize) -> bool
+    requires { first ≤ end × end ≤ length b.now }
+    ensures { result ≡ specs.purposes (end - first + 1) b.now first end }
+{
+    let mut fuel = end - first + 1;
+    let mut p = first;
+    while fuel > 0 {
+        if p == end {
+            return true;
+        }
+        let Some((i, j)) = tagged(b, 6, p, end) else {
+            return false;
+        };
+        if i == j {
+            return false;
+        }
+        if !oid(&b[i..j]) {
+            return false;
+        }
+        p = j;
+        fuel -= 1;
+    }
+    false
+}
+
+fn extended(b: &[u8], v: (usize, usize)) -> bool
+    requires { v.1 ≤ length b.now }
+    ensures { result ≡ specs.extended b.now v }
+{
+    if v.0 == 0 {
+        return true;
+    }
+    let Some((i, j)) = tagged(b, 48, v.0, v.1) else {
+        return false;
+    };
+    j == v.1 && i < j && purposes(b, i, j)
+}
+
+fn canonical(b: &[u8], v: (usize, usize)) -> bool
+    requires { v.1 ≤ length b.now }
+    ensures { result ≡ specs.canonical b.now v }
+{
+    let Some((i, j)) = tagged(b, 3, v.0, v.1) else {
+        return false;
+    };
+    if j != v.1 || i + 2 > j || b[i] > 7 {
+        return false;
+    }
+    let bits = b[i + 1] as usize;
+    if bits % 2 != 0 && (bits / 8) % 2 != 1 {
+        return false;
+    }
+    if i + 2 == j {
+        return (bits / (1 << b[i])) % 2 == 1;
+    }
+    i + 3 == j && b[i] == 7 && b[i + 2] == 128 && (bits / 8) % 2 == 1
+}
+
 // Extension.critical has DEFAULT FALSE, so only TRUE may appear.
 fn item(b: &[u8], p: usize, end: usize) -> Option<(usize, usize, usize, usize)>
     requires { end ≤ length b.now }
@@ -17,7 +117,7 @@ fn item(b: &[u8], p: usize, end: usize) -> Option<(usize, usize, usize, usize)>
     let Some((a, j)) = tagged(b, 6, i, e) else {
         return None;
     };
-    if a == j {
+    if a == j || !oid(&b[a..j]) {
         return None;
     }
     let Some((critical, q)) = x509::ext::flag(b, j, e) else {
@@ -88,13 +188,15 @@ fn purpose(b: &[u8], c: &x509::cert::Cert, ca: bool, depth: usize) -> bool
     let Some(bits) = x509::ext::usage(b, ku) else {
         return false;
     };
-    if ku.0 == 0 || !x509::ext::for_signing(b, eku) {
+    if ku.0 == 0 || !canonical(b, ku) || !extended(b, eku) || !x509::ext::for_signing(b, eku) {
         return false;
     }
     if ca {
         return authority && depth <= limit && (bits / 4) % 2 == 1;
     }
-    !authority && limit == 255 && eku.0 != 0 && bits >= 128 && (bits / 4) % 2 == 0
+    let bc = x509::cert::ext(b, c, 1);
+    !authority && limit == 255 && (bc.0 == 0 || is(b, bc.0, bc.1, &[48, 0]))
+        && eku.0 != 0 && bits >= 128 && (bits / 4) % 2 == 0
 }
 
 fn profile(b: &[u8], ca: bool, depth: usize, time: u64) -> bool
@@ -107,6 +209,9 @@ fn profile(b: &[u8], ca: bool, depth: usize, time: u64) -> bool
         return false;
     }
     if time < c.not_before || time > c.not_after {
+        return false;
+    }
+    if !header(b, c.tbs.0, c.tbs.1) {
         return false;
     }
     // This profile has no name constraint processor. Fail closed.

@@ -155,3 +155,25 @@ fn release_from_tag()
     let wrong = vec![issuer.to_vec(), issuer.to_vec()];
     assert!(issued(leaf, &wrong, 0, u64::MAX, time).is_none());
 }
+
+#[test]
+fn certificate_encoding()
+    panics_only_if { ⊤ }
+{
+    let v3 = [48u8, 9, 160, 3, 2, 1, 2, 2, 2, 0, 128];
+    assert!(super::header(&v3, 0, v3.len()));
+    assert!(!super::header(&[48, 3, 2, 1, 1], 0, 5));
+    assert!(!super::serial(&[2, 1, 0], 0, 3));
+    assert!(!super::serial(&[2, 1, 128], 0, 3));
+    assert!(!super::serial(&[2, 2, 0, 127], 0, 4));
+
+    let good = [0u8, 48, 10, 6, 8, 43, 6, 1, 5, 5, 7, 3, 3];
+    assert!(super::extended(&good, (1, good.len())));
+    let bad = [0u8, 48, 13, 6, 8, 43, 6, 1, 5, 5, 7, 3, 3, 6, 1, 129];
+    assert!(x509::ext::for_signing(&bad, (1, bad.len())));
+    assert!(!super::extended(&bad, (1, bad.len())));
+    assert!(!super::oid(&[43, 128, 1]));
+    assert!(super::canonical(&[3, 2, 7, 128], (0, 4)));
+    assert!(!super::canonical(&[3, 2, 0, 128], (0, 4)));
+    assert!(!super::canonical(&[3, 3, 7, 128, 0], (0, 5)));
+}

@@ -1,4 +1,11 @@
-from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌-◌, ◌+◌
+from Rattle.issuance.crate.given use oid-given, purposes-given
+from Rattle.issuance.specs use oid as valid, purposes as all-oids
+from std.Path use ◌≡◌
+from std.Bool use true
 from RattleOwnership.References use RefValue
 from std.List use List
 from native.List use length
@@ -11,3 +18,15 @@ unique-size fuel b p end = fuel
 
 abbrev pub path-size : RefValue (List ℕ) → RefValue (List (List ℕ)) → ℕ → ℕ → ℕ
 path-size child chain depth time = length chain.now
+
+abbrev pub oid {𝓁} : oid-given {𝓁, _}
+oid = record {
+  loop-x = λ now. valid now.start now.x-iterator ≡ valid true now.b.now;
+}
+
+abbrev pub purposes {𝓁} : purposes-given {𝓁, _}
+purposes = record {
+  loop-fuel = λ now. (now.p ≤ now.end)
+    × (all-oids now.fuel now.b.now now.p now.end ≡ all-oids (now.end - now.first + 1) now.b.now now.first now.end);
+  loop-fuel-measure = λ now. now.fuel;
+}

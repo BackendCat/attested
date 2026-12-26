@@ -1,12 +1,62 @@
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌%◌, ◌/◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌, ◌+◌, ◌-◌, ◌%◌, ◌/◌
 from native.Bool use eqb, leb, ltb
 from native.List use length
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
-from Rattle.x509.specs.Der use is, slice, tagged
+from Rattle.x509.specs.Der use at, is, slice, tagged
 from Rattle.x509.specs.Cert use Cert, cert, flag, basic, usage, for_signing, ext
 from Rattle.signature.specs use signed
+
+-- The reader also understands certificates without a version. Only
+-- v3 admits the extensions on which the signing profile depends.
+abbrev pub serial : List ℕ → ℕ → ℕ → Bool
+serial b p end = elim (tagged b 2 p end) [
+  | none ↦ false
+  | some x ↦ ltb x.0 x.1 && leb (x.1 - x.0) 20 && ltb (at b x.0) 128 &&
+      (ltb 0 (at b x.0) || (ltb (x.0 + 1) x.1 && leb 128 (at b (x.0 + 1))))
+]
+
+abbrev pub header : List ℕ → ℕ → ℕ → Bool
+header b p end = elim (tagged b 48 p end) [
+  | none ↦ false
+  | some t ↦ elim (tagged b 160 t.0 t.1) [
+      | none ↦ false
+      | some v ↦ is b v.0 v.1 [ 2, 1, 2 ] && serial b v.1 t.1
+    ]
+]
+
+-- A subidentifier has no leading zero group and ends with a low byte.
+abbrev pub oid : Bool → List ℕ → Bool
+oid start [] = start
+oid start (x ∷ xs) = cond (start && eqb x 128) false (oid (ltb x 128) xs)
+
+abbrev pub purposes : ℕ → List ℕ → ℕ → ℕ → Bool
+purposes zero b p end = false
+purposes (suc fuel) b p end = cond (eqb p end) true (elim (tagged b 6 p end) [
+  | none ↦ false
+  | some x ↦ ltb x.0 x.1 && oid true (slice b x.0 x.1) && purposes fuel b x.1 end
+])
+
+abbrev pub extended : List ℕ → ℕ × ℕ → Bool
+extended b v = cond (eqb v.0 0) true (elim (tagged b 48 v.0 v.1) [
+  | none ↦ false
+  | some x ↦ eqb x.1 v.1 && ltb x.0 x.1 && purposes (x.1 - x.0 + 1) b x.0 x.1
+])
+
+-- In a named bit string the last used bit must be set. The only
+-- possible ninth bit is decipherOnly, which requires keyAgreement.
+abbrev pub canonical : List ℕ → ℕ × ℕ → Bool
+canonical b v = elim (tagged b 3 v.0 v.1) [
+  | none ↦ false
+  | some x ↦ let n = at b x.0 in
+      let bits = at b (x.0 + 1) in
+      eqb x.1 v.1 && leb (x.0 + 2) x.1 && leb n 7 &&
+      (eqb (bits % 2) 0 || eqb ((bits / 8) % 2) 1) &&
+      cond (eqb (x.0 + 2) x.1)
+        (eqb ((bits / 2 ^ n) % 2) 1)
+        (eqb (x.0 + 3) x.1 && eqb n 7 && eqb (at b (x.0 + 2)) 128 && eqb ((bits / 8) % 2) 1)
+]
 
 -- (OID start, OID end, value start, value end = next extension).
 abbrev pub item : List ℕ → ℕ → ℕ → Option (ℕ × ℕ × ℕ × ℕ)
@@ -14,13 +64,13 @@ item b p end = elim (tagged b 48 p end) [
   | none ↦ none
   | some x ↦ elim (tagged b 6 x.0 x.1) [
       | none ↦ none
-      | some o ↦ cond (eqb o.0 o.1) none (elim (flag b o.1 x.1) [
+      | some o ↦ cond (ltb o.0 o.1 && oid true (slice b o.0 o.1)) (elim (flag b o.1 x.1) [
           | none ↦ none
           | some f ↦ cond (eqb f.1 o.1 || f.0) (elim (tagged b 4 f.1 x.1) [
               | none ↦ none
               | some v ↦ cond (eqb v.1 x.1) (some (x.0, o.1, v.0, x.1)) none
             ]) none
-        ])
+        ]) none
     ]
 ]
 
@@ -51,9 +101,9 @@ purpose b c ca depth =
     | none ↦ false
     | some bc ↦ elim (usage b ku) [
         | none ↦ false
-        | some bits ↦ ltb 0 ku.0 && for_signing b eku &&
+        | some bits ↦ ltb 0 ku.0 && canonical b ku && extended b eku && for_signing b eku &&
             cond ca (bc.0 && leb depth bc.1 && eqb ((bits / 4) % 2) 1)
-              (cond bc.0 false (eqb bc.1 255 && ltb 0 eku.0 && leb 128 bits && eqb ((bits / 4) % 2) 0))
+              (cond bc.0 false (eqb bc.1 255 && (eqb (ext b c 1).0 0 || is b (ext b c 1).0 (ext b c 1).1 [ 48, 0 ]) && ltb 0 eku.0 && leb 128 bits && eqb ((bits / 4) % 2) 0))
       ]
   ]
 
@@ -61,7 +111,7 @@ abbrev pub profile : List ℕ → Bool → ℕ → ℕ → Bool
 profile b ca depth t = elim (cert b) [
   | none ↦ false
   | some c ↦ (eqb c.key 2 || eqb c.key 3) && leb c.not_before t && leb t c.not_after
-      && eqb (ext b c 5).0 0 && unique 128 b c.exts.0 c.exts.1 && purpose b c ca depth
+      && header b c.tbs.0 c.tbs.1 && eqb (ext b c 5).0 0 && unique 128 b c.exts.0 c.exts.1 && purpose b c ca depth
 ]
 
 -- Check exactly the bytes covered by the certificate signature.
