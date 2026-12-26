@@ -1,0 +1,97 @@
+-- Adapted from BackendCat/unsatcert cli (MIT, see NOTICE).
+from Prim.Native.Nat use suc, ℕ
+pub from Rattle.std.specs.System.Files use Kept
+pub from Rattle.std.specs.System.Fs.Clauses use IsPath
+from Rattle.std.specs.System.Fs.Clauses use Ghost, IsClose, IsOpen, IsRead, IsStart, IsWrite
+from Rattle.std.specs.System.Io use bytes_read
+from Rattle.std.specs.Lemmas.Fs use Means
+from Rattle.review.specs use Valid
+from Rattle.review.types use Verified
+from Rattle.sha256.specs use sha256
+from RattleDenotation.Platform use Exchange
+from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
+from RattleDescriptions.Io.Sessions use Log, history, no_calls, then_call
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos
+from RattleLanguage.Options use all
+from native.Bool use leb
+from native.List use length
+from std.Bool use true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+pub record Paths : Type 0 where
+  pub artifact : List ℕ
+  pub bundle : List ℕ
+
+  pub root : List ℕ
+
+abbrev pub paths_in : List (List ℕ) → Paths
+paths_in (_ ∷ _ ∷ artifact ∷ _) = record { artifact = artifact; bundle = []; root = [] }
+paths_in _ = record { artifact = []; bundle = []; root = [] }
+
+-- These calls opened the file and read on, none of them failed, and these are the bytes that they gave.
+pub data HasRead (path : List ℕ) (descriptor : ℕ) : (calls : List Exchange) (bytes : List ℕ) → Type 0 where
+  opened : (call : Exchange) → IsOpen (path ++ [ 0 ]) call → call.result ≡ pos descriptor → HasRead path descriptor [ call ] []
+  read_on : (calls : List Exchange) (bytes : List ℕ) (call : Exchange) (room count : ℕ) → HasRead path descriptor calls bytes
+    → IsRead descriptor (suc room) call → call.result ≡ pos count
+    → HasRead path descriptor (calls ++ [ call ]) (bytes ++ bytes_read call)
+
+-- And then a read with room for a byte gave none: that is the end of the file.
+pub record IsWholeFile (path bytes : List ℕ) (calls : List Exchange) : Type 0 where
+  pub descriptor : ℕ
+  pub before : List Exchange
+  pub last : Exchange
+  pub room : ℕ
+  pub has_read : HasRead path descriptor before bytes
+  pub reads_again : IsRead descriptor (suc room) last
+  pub gives_nothing : last.result ≡ pos 0
+  pub are_all : before ++ [ last ] ≡ calls
+
+abbrev pub Evidence : List ℕ → Type 0
+Evidence text = (root : List ℕ) × (v : Verified) × Valid (sha256 text) root v
+
+abbrev pub IsVerified : Paths → Log → Type 0
+IsVerified paths now =
+  (text : List ℕ) × (calls later : List Exchange) × IsWholeFile paths.artifact text calls × (calls ++ later ≡ history 1 now)
+  × Evidence text
+
+abbrev pub IsSaid : Log → Type 0
+IsSaid now =
+  (before later : List Exchange) × (call : Exchange) × (line : List ℕ) × IsWrite 1 (line ++ [ 10 ]) call
+  × (call.result ≡ pos (length (line ++ [ 10 ]))) × ((before ++ [ call ]) ++ later ≡ history 4 now)
+
+pub data Next (artifact : List ℕ) (earlier : Log) (call : Exchange) : (session : ℕ) → Type 0 where
+  opens_artifact : IsOpen (artifact ++ [ 0 ]) call → Next artifact earlier call 1
+  opens_bundle : (name : List ℕ) → IsOpen (name ++ [ 0 ]) call → Next artifact earlier call 2
+  opens_root : (name : List ℕ) → IsOpen (name ++ [ 0 ]) call → Next artifact earlier call 3
+  reads : (session descriptor size : ℕ) → IsRead descriptor size call → Next artifact earlier call session
+  closes : (session descriptor : ℕ) → IsClose descriptor call → Next artifact earlier call session
+  starts : IsStart call → Next artifact earlier call 4
+  says_verified : (line : List ℕ) → IsVerified (record { artifact = artifact; bundle = []; root = [] }) earlier
+    → IsWrite 1 (line ++ [ 10 ]) call → Next artifact earlier call 4
+  says_else : (line : List ℕ) → IsWrite 2 line call → Next artifact earlier call 0
+
+abbrev pub IsNext : Paths → Log → Exchange → ℕ → Type 0
+IsNext paths = Next paths.artifact
+
+abbrev Trace : List ℕ → Log → Type 0
+Trace _ no_calls = Unit {0}
+Trace artifact (then_call earlier session call) = Trace artifact earlier × Next artifact earlier call session
+
+abbrev pub Judging : Paths → Log → Type 0
+Judging paths = Trace paths.artifact
+
+abbrev pub IsClaim {κ} : Paths → Ghost {κ} → Type κ
+IsClaim paths ghost = Means ghost (Judging paths)
+
+abbrev pub WasVerified : Paths → Run → Type 0
+WasVerified paths run = (now : Log) → MayBe run now → IsVerified paths now
+
+abbrev pub WasSaid : Run → Type 0
+WasSaid run = (now : Log) → MayBe run now → IsSaid now
+
+-- What a finished read leaves to rely on, whatever other calls come later.
+abbrev pub Finished : (path bytes : List ℕ) → (old new : Session) → Type 0
+Finished path bytes old new = IsWholeFile path bytes new.calls × HasMade new × (new.id ≡ old.id) × (new.run ≡ old.run)

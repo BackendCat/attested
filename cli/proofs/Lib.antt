@@ -1,0 +1,71 @@
+-- Adapted from BackendCat/unsatcert cli (MIT, see NOTICE).
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Warning
+pub mod Judge
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.std.specs.Lemmas.Fs use Means, ghost_for, may_do, was_ok
+from Rattle.std.specs.System.Env use Takes, bytes_of
+from Rattle.std.specs.System.Fs.Clauses use Ghost, IsRead, IsWrite, MayDo, OpenFile
+from Rattle.std.specs.System.Io use bytes_read, count_of
+from Rattle.attested_cli.crate.needs use
+  read_to_end-blocks-preserved-goal, read_to_end-read-count-requires-goal, say-matches!write-always-goal
+from Rattle.attested_cli.crate.proofs.Warning use may_write
+from Rattle.attested_cli.specs use   HasRead, IsNext, Judging, Paths, read_on, reads, says_else
+from RattleDenotation.Platform use Exchange
+from RattleDescriptions.Io.Known use Session
+from RattleDescriptions.Io.Sessions use Log
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use pos
+from RattleOwnership.References use RefValue
+from RattleLanguage.Options use all
+from native.List use take
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+mod _ {𝓁} (paths : Paths) (ghost : Ghost {𝓁}) (means : Means ghost (Judging paths)) where
+  -- A call that the claim allows whatever came before it.
+  always_may : (session : Session) (Is : Exchange → Type 0)
+    → ((earlier : Log) (call : Exchange) → Is call → IsNext paths earlier call session.id) → MayDo ghost session Is
+  always_may session Is is_next =
+    may_do ghost (Judging paths) means session Is λ call it now _ kept _. (kept.1, is_next now call it)
+
+pub read_to_end-read-count-requires {𝓁} : read_to_end-read-count-requires-goal {𝓁}
+read_to_end-read-count-requires generics ghosts known = record {
+  not_empty = omega only known.ranges-blocks.block-length;
+  allowed = always_may ghosts.paths generics.File-ghosts.allows known.requires.claim known.blocks.file.session _
+    λ _ _ is. reads _ _ _ is;
+}
+
+pub read_to_end-blocks-preserved {𝓁} : read_to_end-blocks-preserved-goal {𝓁}
+read_to_end-blocks-preserved generics ghosts known =
+  let (call, is, made, starts, answer) = known.read-count.ensures.reads in
+  let count = known.in-Ok.field-0 in
+  let gave : call.result ≡ pos count = was_ok (λ n. n) call.result answer known.in-Ok.is in
+  let is_count : count_of call ≡ count = λ i. count_of (record call { result = gave i }) in
+  let is_read : IsRead known.blocks.file.descriptor 65536 call =
+    subst (λ size. IsRead known.blocks.file.descriptor size call) known.ranges-blocks.block-length is in
+  let more : known.borrow-extend_from_slice.new ≡ known.blocks.bytes ++ known.split_at.result.0.now =
+    grind (with_lists, known.extend_from_slice.ensures.value) in
+  let block : known.split_at.result.0.now ≡ bytes_read call =
+    known.split_at.ensures.front ∙ ap (λ n. take n known.borrow-read.new) (sym is_count) ∙ starts in
+  let so_far = known.blocks.invariant in
+  let grown = read_on _ _ call 65535 count so_far.0 is_read gave in
+  subst (λ (file : OpenFile). HasRead ghosts.path file.descriptor file.session.calls known.borrow-extend_from_slice.new
+      × (file.session.id ≡ known.args.file.old.session.id) × (file.session.run ≡ known.args.file.old.session.run)) made.is
+    (subst (HasRead ghosts.path known.blocks.file.descriptor _) (sym (more ∙ ap (λ b. known.blocks.bytes ++ b) block)) grown,
+     so_far.1, so_far.2)
+
+pub say-matches!write-always {𝓁} : say-matches!write-always-goal {𝓁}
+say-matches!write-always known step own paths =
+  may_write (Judging paths) known.args.file _ known.io.old (inr known.requires.plain.plain) tt
+    (λ _ call is earlier.
+      (earlier, says_else _ (subst (λ fd. IsWrite fd known.matches!deref.result.now call) known.requires.plain.plain is)))
+    step own

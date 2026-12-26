@@ -1,0 +1,226 @@
+//! Offline GitHub verification. The logged file sessions follow
+//! BackendCat/unsatcert cli (MIT, see NOTICE).
+
+#![targets("x86_64-linux")]
+
+ghost { from Rattle.std.specs.System.Files use Kept };
+
+use std::env::{self, Args};
+use std::ffi::OsString;
+use std::fs::File;
+use std::fs::logged::Logged;
+use std::io;
+use review::{Policy, verify};
+
+const BLOCK: usize = 65536;
+const ARTIFACT: usize = 134217728;
+const JSON: usize = 1048576;
+const USAGE: &str = "usage: attested verify FILE --bundle BUNDLE --repo OWNER/NAME [--workflow PATH] [--ref REF] [--commit SHA] [--root trusted_root.json]";
+
+#[derive(Drop)]
+enum Failure {
+    Refused(String),
+    Io(String),
+}
+
+fn main() -> u8
+    always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
+    ensures io {
+        result ≡ 0 → specs.IsVerified (specs.paths_in this-call.inputs.arguments) io.log × specs.IsSaid io.log
+    }
+{
+    let Some((artifact, bundle, root, policy)) = options(&mut env::args()) else {
+        say(2, USAGE);
+        return 3;
+    };
+    match judge_files(artifact, bundle, root, &policy) {
+        Ok(status) => status,
+        Err(Failure::Refused(reason)) => {
+            say(2, &format!("refused: {reason}"));
+            1
+        }
+        Err(Failure::Io(reason)) => {
+            say(2, &reason);
+            2
+        }
+    }
+}
+
+fn options(args: &mut Args) -> Option<(OsString, OsString, OsString, Policy)>
+    ensures {
+        (a b r : _) (p : _) → result ≡ Some (a, b, r, p) →
+        ((specs.paths_in args.old).artifact ≡ a) × specs.IsPath a × specs.IsPath b × specs.IsPath r
+    }
+{
+    let _program = args.next_bytes()?;
+    if args.next_bytes()? != b"verify" {
+        return None;
+    }
+    let artifact = path(args.next_bytes()?)?;
+    let (bundle, root, policy) = flags(args)?;
+    Some((artifact, bundle, root, policy))
+}
+
+fn flags(args: &mut Args) -> Option<(OsString, OsString, Policy)>
+    ensures { (b r : _) (p : _) → result ≡ Some (b, r, p) → specs.IsPath b × specs.IsPath r }
+{
+    let mut bundle = None;
+    let mut root = None;
+    let mut repo = None;
+    let mut workflow = None;
+    let mut branch = None;
+    let mut commit = None;
+    while let Some(flag) = args.next_bytes() {
+        let value = args.next_bytes()?;
+        if value.starts_with(b"--") || flag.len() > 10 {
+            return None;
+        }
+        if flag == b"--bundle" && bundle.is_none() {
+            bundle = Some(value.to_vec());
+        } else if flag == b"--root" && root.is_none() {
+            root = Some(value.to_vec());
+        } else if !review::visible(value) {
+            return None;
+        } else if flag == b"--repo" && repo.is_none() && repository(value) {
+            repo = Some(value.to_vec());
+        } else if flag == b"--workflow" && workflow.is_none() && value.starts_with(b".github/workflows/") {
+            workflow = Some(value.to_vec());
+        } else if flag == b"--ref" && branch.is_none() && value.starts_with(b"refs/") {
+            branch = Some(value.to_vec());
+        } else if flag == b"--commit" && commit.is_none() && review::sha(value) {
+            commit = Some(value.to_vec());
+        } else {
+            return None;
+        }
+    }
+
+    let root = root.unwrap_or(b"/etc/attested/trusted_root.json".to_vec());
+    let policy = Policy { repo: repo?, workflow, branch, commit };
+    Some((path(&bundle?)?, path(&root)?, policy))
+}
+
+fn repository(name: &[u8]) -> bool {
+    let mut owner = false;
+    let mut part = false;
+    for &b in name {
+        if b == b'/' {
+            if owner || !part {
+                return false;
+            }
+            owner = true;
+            part = false;
+        } else if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' {
+            part = true;
+        } else {
+            return false;
+        }
+    }
+    owner && part
+}
+
+fn path(text: &[u8]) -> Option<OsString>
+    ensures { (p : _) → result ≡ Some p → specs.IsPath p × (p ≡ text.now) }
+{
+    if text.is_empty() || !is_path(text) {
+        return None;
+    }
+    Some(OsString::from_vec(text.to_vec()))
+}
+fn is_path(text: &[u8]) -> bool
+    ensures { result ≡ true → specs.IsPath text.now }
+{
+    for &byte in text {
+        if byte == 0 {
+            return false;
+        }
+    }
+    text.len() < 4096
+}
+
+fn judge_files(artifact: OsString, bundle: OsString, root: OsString, policy: &Policy) -> Result<u8, Failure>
+    requires plain { specs.IsPath artifact × specs.IsPath bundle × specs.IsPath root }
+    requires io { length io.old ≡ 0 }
+    always io { Kept (specs.Judging (record { artifact = artifact; bundle = bundle; root = root })) io.log }
+    ensures io {
+        result ≡ Ok 0 → specs.WasVerified (record { artifact = artifact; bundle = bundle; root = root }) this-call.ends
+        × specs.WasSaid this-call.ends
+    }
+{
+    judge(artifact, bundle, root, policy)
+}
+
+fn judge(artifact: OsString, bundle: OsString, root: OsString, policy: &Policy) -> Result<u8, Failure>
+    ghost paths: { specs.Paths }
+    requires are_named { (artifact ≡ paths.artifact) × (bundle ≡ paths.bundle) × (root ≡ paths.root) }
+    requires are_paths { specs.IsPath artifact × specs.IsPath bundle × specs.IsPath root }
+    requires io { length io.old ≡ 0 }
+    always io { Kept (specs.Judging paths) io.log }
+    ensures io { result ≡ Ok 0 → specs.WasVerified paths this-call.ends × specs.WasSaid this-call.ends }
+{
+    let Ok(mut artifact) = File::open(artifact) else {
+        return Err(Failure::Io(String::from("cannot open artifact")));
+    };
+    let Some(artifact_bytes) = read_to_end(&mut artifact, ARTIFACT) else {
+        return Err(Failure::Io(String::from("cannot read artifact or larger than 134217728 bytes")));
+    };
+
+    let Ok(mut bundle) = File::open(bundle) else {
+        return Err(Failure::Io(String::from("cannot open --bundle")));
+    };
+    let Some(bundle_bytes) = read_to_end(&mut bundle, JSON) else {
+        return Err(Failure::Io(String::from("cannot read bundle or larger than 1048576 bytes")));
+    };
+
+    let Ok(mut root) = File::open(root) else {
+        return Err(Failure::Io(String::from("cannot open trusted root, use --root or install /etc/attested/trusted_root.json")));
+    };
+    let Some(root_bytes) = read_to_end(&mut root, JSON) else {
+        return Err(Failure::Io(String::from("cannot read root or larger than 1048576 bytes")));
+    };
+
+    let mut output = io::stdout_session();
+    let checked = match verify(&artifact_bytes, &bundle_bytes, &root_bytes, policy) {
+        Ok(v) => v,
+        Err(reason) => return Err(Failure::Refused(reason)),
+    };
+    let mut line = review::verdict(&checked);
+    line.push(b'\n');
+    match output.write(&line) {
+        Ok(count) if count == line.len() => Ok(0),
+        _ => Err(Failure::Io(String::from("cannot write the complete verdict"))),
+    }
+}
+
+fn read_to_end(file: &mut File, limit: usize) -> Option<Vec<u8>>
+    ghost paths: { specs.Paths }
+    ghost path: { List ℕ }
+    requires claim { specs.IsClaim paths File-ghosts.allows }
+    requires opened { specs.HasRead path file.old.descriptor file.old.session.calls [] }
+    ensures { (bytes : List ℕ) → result ≡ Some bytes → specs.Finished path bytes file.old.session file.new.session }
+{
+    let mut bytes = Vec::new();
+    let mut block = [0; BLOCK];
+    'blocks: loop {
+        let Ok(count) = file.read(&mut block) else {
+            return None;
+        };
+        if count == 0 {
+            return Some(bytes);
+        }
+        if bytes.len().saturating_add(count) > limit {
+            return None;
+        }
+        bytes.extend_from_slice(block.split_at(count).0);
+    }
+}
+
+/// Writes one line that begins with the program's name, so that it never looks like a verdict. `false` if not all was written.
+fn say(file: u32, text: &str) -> bool
+    requires plain { file ≡ 2 }
+    always io { (paths : specs.Paths) → Kept (specs.Judging paths) io.log }
+{
+    let mut line = b"attested: ".to_vec();
+    line.extend_from_slice(text.as_bytes());
+    line.push(b'\n');
+    matches!(io::write(file, &line), Ok(count) if count == line.len())
+}
