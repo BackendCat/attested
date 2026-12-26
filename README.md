@@ -48,16 +48,16 @@ Fetch the program, and look whether it starts:
 
 <!-- script -->
 ```sh
-curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.2.0/attested-0.2.0-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c attested-0.2.0-linux-x86_64.tar.gz.sha256 &&
-  tar -xf attested-0.2.0-linux-x86_64.tar.gz &&
-  cd attested-0.2.0-linux-x86_64 &&
+curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.2.1/attested-0.2.1-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c attested-0.2.1-linux-x86_64.tar.gz.sha256 &&
+  tar -xf attested-0.2.1-linux-x86_64.tar.gz &&
+  cd attested-0.2.1-linux-x86_64 &&
   ./attested --version
 ```
 
 <!-- output -->
 ```text
-attested 0.2.0
+attested 0.2.1
 ```
 
 The archive includes [the download, its record and a root for this offline check](examples/README.md).
@@ -92,7 +92,7 @@ Then say `--bundle sha256:*.jsonl --root trusted_root.jsonl`. After that you can
 A program can't vouch for itself, so check your first copy with gh, in the folder where you began, and later ones with the copy that you have:
 
 ```sh
-gh attestation verify attested-0.2.0-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.2.0
+gh attestation verify attested-0.2.1-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.2.1
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
@@ -152,7 +152,7 @@ jobs:
           workflow: ci.yml
 ```
 
-This pinned Action checks one file with 0.1.0. For offline batches use the 0.2.0 CLI.
+This pinned Action checks one file with 0.1.0. For offline batches use the 0.2.1 CLI.
 The Action gets fresh [Sigstore keys](docs/root.md) with `gh attestation trusted-root` and puts the verdict in the job summary.
 If you omit `bundle`, it asks GitHub for a public record by file digest. Shared runners can hit the anonymous request limit.
 This checks the bytes and the three conditions above. Check the platform separately.
