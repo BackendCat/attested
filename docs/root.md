@@ -16,7 +16,7 @@ that computer and that no three of the holders work against you. After that, you
 ## Without gh
 
 ```sh
-curl -o trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json
+curl -fo trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json
 ```
 
 This is the file from which Sigstore makes what gh fetches, and it was the same on 2026-12-26. curl checks no signature of the key holders. So you trust the

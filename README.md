@@ -49,8 +49,8 @@ Without gh, curl gets the same, if you trust the connection for the keys ([why g
 
 ```sh
 hash=$(sha256sum vintage-0.1.0-linux-x86_64.tar.gz | cut -d ' ' -f 1)
-curl -o record.json https://api.github.com/repos/BackendCat/vintage/attestations/sha256:$hash
-curl -o trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json
+curl -fo record.json https://api.github.com/repos/BackendCat/vintage/attestations/sha256:$hash
+curl -fo trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json
 ```
 
 ## Which mistake each option catches

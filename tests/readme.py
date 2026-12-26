@@ -33,7 +33,10 @@ with tempfile.TemporaryDirectory() as folder:
     done = subprocess.run(["bash", "-euc", check], cwd=folder, env=around, check=True, capture_output=True, text=True)
     assert done.stdout == shown and not done.stderr, done
     other = check.replace("sha256:*.jsonl", "record.json").replace("trusted_root.jsonl", "trusted_root.json")
-    subprocess.run(["bash", "-euc", curl.replace("curl", "curl -s")], cwd=folder, check=True)
+    # Without a login GitHub answers an address 60 times an hour, and the computers of its workflows share theirs.
+    login = '-H "Authorization: Bearer $GH_TOKEN" ' if os.environ.get("GH_TOKEN") else ""
+    curl = curl.replace("curl -fo record.json", f"curl {login}-fo record.json").replace("curl ", "curl -sS ")
+    subprocess.run(["bash", "-euc", curl], cwd=folder, check=True)
     done = subprocess.run(["bash", "-euc", other], cwd=folder, env=around, check=True, capture_output=True, text=True)
     assert done.stdout == shown and not done.stderr, done
 print("README.md shows what the program does")
