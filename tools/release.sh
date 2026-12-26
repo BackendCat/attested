@@ -47,6 +47,7 @@ tools/licenses.sh "${PASSHASH:-$libraries/passhash+}" "${RATCHET:-$libraries/rat
 git -c tar.umask=0022 archive HEAD -- \
   LICENSE README.md CHANGELOG.md docs CONTRIBUTING.md SECURITY.md examples/README.md examples/record.jsonl \
   examples/trusted_root.jsonl examples/vintage-0.1.0-linux-x86_64.tar.gz examples/gate/src/main.rt \
+  cli/specs/Lib.antt review/src/lib.rt \
   review/specs/Lib.antt third_party/README.md hashing/src/lib.rt hashing/licenses/sha2-MIT MODULE.bazel | tar -xf - -C "$out/$name"
 
 committed=$(git log -1 --format=%ct)
