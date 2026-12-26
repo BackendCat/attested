@@ -1,0 +1,6 @@
+#![targets("x86_64-linux")]
+
+#[unconfined]
+fn main() {
+    assert!(attested_coilson::read(b"{}").is_some());
+}

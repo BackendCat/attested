@@ -104,6 +104,15 @@ jobs:
           /usr/bin/python3 tests/batch.py bazel-bin/tests/made/cli/attested_cli
           /usr/bin/python3 tests/refused/batch.py bazel-bin/tests/made/cli/attested_cli
 
+      - name: Build and run a separate Rattle project
+        run: |
+          mkdir -p .scratch
+          cp -R tests/consumer .scratch/
+          cp .bazelversion .bazelrc .scratch/consumer/
+          cd .scratch/consumer
+          bazel build --jobs=4 --local_resources=memory=12288 //:caller
+          "$PWD/bazel-bin/caller"
+
       - name: Disk and memory
         if: always()
         run: df -h / && free -h

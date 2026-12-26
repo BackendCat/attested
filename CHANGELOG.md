@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The crate at `@attested//third_party/coilson` can now be used alongside the Matrix JSON reader.
+  Change direct source imports from `coilson::` to `attested_coilson::`.
+  The Bazel label stays the same.
+
 ## 0.2.1 - 2026-12-26
 
 - Add optional unproved archives for Apple silicon, Intel Macs, ARM64 Linux
