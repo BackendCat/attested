@@ -97,6 +97,36 @@ gh attestation verify attested-0.1.1-linux-x86_64.tar.gz --repo BackendCat/attes
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
 [examples/gate](examples/gate/src/main.rt) is the check of an updater.
 
+## In GitHub Actions
+
+Check the release before unpacking or running it. This job uses the record published with jq.
+The expected project, tag and workflow come from your workflow file.
+
+```yaml
+name: attested
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          url=https://github.com/jqlang/jq/releases
+          curl -fsSLO --retry 2 "$url/download/jq-1.8.2/{jq-linux-amd64,jq-attestation.json}"
+      - uses: BackendCat/attested@fb6da499ae05f2bcfc1a6f7e9c0a678d990a0291
+        with:
+          file: jq-linux-amd64
+          bundle: jq-attestation.json
+          repo: jqlang/jq
+          tag: jq-1.8.2
+          workflow: ci.yml
+```
+
+The Action gets fresh [Sigstore keys](docs/root.md) with `gh attestation trusted-root` and puts the verdict in the job summary.
+If you omit `bundle`, it asks GitHub for a public record by file digest. Shared runners can hit the anonymous request limit.
+This checks the bytes and the three conditions above. Check the platform separately.
+
 ## Which mistake each option catches
 
 | Say | and this is refused |
