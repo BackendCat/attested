@@ -58,6 +58,7 @@ All of these are in one theorem, `IsAttested` in `parts/attested/specs`, about t
 
 | Promise | Held by | Where |
 |---|---|---|
+| `attested-batch verify` checks each named file offline with the same required policy and stops at the first failure. Fetch leaves existing records alone. | tests | `tests/batch.py`, `tests/refused/batch.py` |
 | Several records in one file: a yes if one fits, whatever the order. One that is not supported doesn't spoil the others | tests | `cli.py`, `releases.py` |
 | A name mismatch is reported only for a record whose signatures are good, so its text isn't made up by a stranger | tests | `made.py` |
 | An older version refuses what a later kind of record needs. It doesn't take it for something else | proof for the tree of the log; tests for the rest | `origin` in `review/specs`; `made.py` |

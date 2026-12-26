@@ -3,7 +3,7 @@
 ## 0.2.0 - 2026-12-26
 
 - Save public GitHub records with `attested-batch fetch`. Check all named downloads offline with `attested-batch verify`. This separate Bash script uses the same single-file verifier and leaves its output intact.
-- Includes the packaging and dependency changes listed under 0.1.1.
+- The README includes a GitHub Action pinned to the single-file 0.1.0 release.
 
 ## 0.1.1 - 2026-12-26
 

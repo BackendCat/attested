@@ -24,6 +24,8 @@ python3 tests/refused/faults.py            # plants 26 faults, which the proofs 
 tests/run.sh bazel-bin/cli/attested_cli    # the program with real records, compared with gh
 tests/made.sh                              # the program with the pins of a made-up log, and 79 mistakes and forgeries for it
 python3 tests/made.py bazel-bin/tests/made/cli/attested_cli --gh
+python3 tests/batch.py bazel-bin/tests/made/cli/attested_cli
+python3 tests/refused/batch.py bazel-bin/tests/made/cli/attested_cli
 ```
 
 `tests/run.sh` needs gh with a login, and a network. `tests/made.py` needs the package `cryptography`. Two are run by hand:

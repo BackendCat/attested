@@ -102,6 +102,7 @@ jobs:
           tests/made.sh
           /usr/bin/python3 tests/made.py bazel-bin/tests/made/cli/attested_cli --gh
           /usr/bin/python3 tests/batch.py bazel-bin/tests/made/cli/attested_cli
+          /usr/bin/python3 tests/refused/batch.py bazel-bin/tests/made/cli/attested_cli
 
       - name: Disk and memory
         if: always()
