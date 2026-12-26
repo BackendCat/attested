@@ -6,6 +6,29 @@ contracts are clauses in `src/` folders and definitions in `specs/` folders, wri
 Most contracts say "if it is a yes, then ...". A program that refuses everything keeps them all. So that a good file is taken has a row of its own, and
 is held by tests.
 
+## From files to exit status
+
+| Step for a verification | How we know |
+|---|---|
+| Supply arguments, stable files and a trustworthy root. | caller and system trusted |
+| Interpret the verb, option pairs, paths and policy on success. | proved by [Invocation and scan](../cli/specs/Lib.antt), tests for value syntax and errors |
+| Read the named files and hash the complete artifact. | proved by `ReadFile` and `IsVerified` |
+| Extract records from the bundle and decode their fields. | tested for the link from these bytes to the evidence |
+| Check the evidence against the digest, root and requested policy. | proved by `Valid` and `Requested` |
+| Return 0 only after writing the complete verdict. | proved by `main` and `IsSaid`, with system calls trusted |
+| Distinguish refusal, I/O failure and wrong use. | tested |
+
+Apart from a lone `--help` or `--version`, success requires `verify FILE`
+and complete flag and value pairs in any order. Give `--bundle`, `--repo`
+and exactly one of `--tag` and `--ref`. The optional flags are `--root`,
+`--repo-id`, `--workflow` and `--commit`. No other flag or second use of
+a slot is allowed. This is a necessary condition. It says nothing about
+whether a particular value is well formed.
+
+Reading the bundle is part of the proof. The [contract of verify](../review/src/lib.rt)
+does not say that the checked record came from those bytes. A mix-up
+could accept evidence from another bundle for the same digest and policy.
+
 ## Promises
 
 **A yes is about what you named**

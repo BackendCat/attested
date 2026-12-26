@@ -4,6 +4,7 @@ How do you verify a public GitHub release download without logging in?
 `attested` checks offline whether the GitHub Actions workflow you name signed a build attestation for that file.
 
 In a proved [Rattle](https://github.com/anthropics/rattle) build, a yes applies to the bytes read and every condition marked `asked`.
+The proof also rules out a successful check with an unknown flag, a repeated flag or both `--tag` and `--ref`.
 It says nothing about whether the file is safe.
 
 [![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
