@@ -10,6 +10,7 @@ and stops if gh refuses what the program takes. Needs python3-cryptography.
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -377,6 +378,18 @@ case("another number of the entry", 1, [], after=after(lambda w, m, e, d: e.upda
 case("a field nobody knows", 1, [], after=after(lambda w, m, e, d: w.update(somethingNew={"must": True})))
 
 
+def check_dates(binary, tmp):
+    root = tmp / "root.jsonl"
+    (tmp / "bundle.jsonl").write_bytes(compact(bundle(CASES[0])))
+    threshold = TIME - 90 * 86400
+    for stamp, warns in [(-1, True), (threshold, True), (threshold + 0.5, False), (TIME + 1, False)]:
+        os.utime(root, (stamp, stamp))
+        result = subprocess.run([binary, "verify", "program", "--bundle", "bundle.jsonl", "--repo", "made/tool",
+                                 "--root", root, "--tag", "v1"], cwd=tmp, capture_output=True, timeout=60)
+        assert result.returncode == 0 and (b"warning:" in result.stderr) == warns, (stamp, result)
+    os.utime(root)
+
+
 def main():
     binary = Path(sys.argv[1]).resolve()
     with_gh = "--gh" in sys.argv[2:]
@@ -386,6 +399,7 @@ def main():
         tmp = Path(tmp)
         (tmp / "program").write_bytes(FILE)
         (tmp / "root.jsonl").write_bytes(compact(trusted_root()) + b"\n")
+        check_dates(binary, tmp)
         for c in CASES:
             (tmp / "bundle.jsonl").write_bytes(compact(bundle(c)) + b"\n")
             asked = ["program", "--bundle", "bundle.jsonl", "--repo", "made/tool"]

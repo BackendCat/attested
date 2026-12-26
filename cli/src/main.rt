@@ -12,7 +12,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::fs::logged::Logged;
 use std::io;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use review::{Policy, Wanted, show, verify};
 
 const BLOCK: usize = 65536;
@@ -457,27 +457,22 @@ fn read_to_end(file: &mut File, limit: usize, oversized: &mut bool) -> Option<Ve
     }
 }
 
-/// When the file was last written, in seconds after 1970. A copy can have a newer date than its content, and never an older one.
-fn date_of(file: &mut File) -> Option<u64>
+/// Keep both sides of the epoch and the fraction of a second until subtraction.
+fn date_of(file: &mut File) -> Option<SystemTime>
     ghost paths: { specs.Paths }
     requires claim { specs.IsClaim paths File-ghosts.allows }
 {
     let Ok(status) = Logged::metadata(file) else {
         return None;
     };
-    let Ok(time) = status.modified() else {
-        return None;
-    };
-    let Ok(since) = time.duration_since(SystemTime::UNIX_EPOCH) else {
-        return None;
-    };
-    Some(since.as_secs())
+    status.modified().ok()
 }
 
 /// What to say of a root file that is much older than the signature. The program has no clock to ask: a program with a claim
 /// about its calls can't read one in this version of Rattle.
-fn age(written: Option<u64>, signed: u64) -> Option<String> {
-    let days = signed.saturating_sub(written?) / DAY;
+fn age(written: Option<SystemTime>, signed: u64) -> Option<String> {
+    let when = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(signed))?;
+    let days = when.duration_since(written?).ok()?.as_secs() / DAY;
     if days < OLD {
         return None;
     }
