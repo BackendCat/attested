@@ -1,0 +1,13 @@
+from Prim.Native.Nat use ℕ
+from RattleOwnership.References use RefValue
+from std.List use List
+from native.List use length
+
+abbrev pub field-size : ℕ → RefValue (List ℕ) → ℕ → ℕ → RefValue (List ℕ) → ℕ
+field-size fuel b p end oid = fuel
+
+abbrev pub unique-size : ℕ → RefValue (List ℕ) → ℕ → ℕ → ℕ
+unique-size fuel b p end = fuel
+
+abbrev pub path-size : RefValue (List ℕ) → RefValue (List (List ℕ)) → ℕ → ℕ → ℕ
+path-size child chain depth time = length chain.now

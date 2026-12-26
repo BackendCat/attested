@@ -1,0 +1,174 @@
+//! The certificate chain in a Sigstore authority, issuer first.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use x509::der::{is, tagged};
+
+// Extension.critical has DEFAULT FALSE, so only TRUE may appear.
+fn item(b: &[u8], p: usize, end: usize) -> Option<(usize, usize, usize, usize)>
+    requires { end ≤ length b.now }
+    ensures { result ≡ specs.item b.now p end }
+    ensures { (i j s e : ℕ) → result ≡ Some (i, j, s, e) → (p < i) × (i ≤ j) × (j ≤ s) × (s ≤ e) × (e ≤ end) }
+{
+    let Some((i, e)) = tagged(b, 48, p, end) else {
+        return None;
+    };
+    let Some((a, j)) = tagged(b, 6, i, e) else {
+        return None;
+    };
+    if a == j {
+        return None;
+    }
+    let Some((critical, q)) = x509::ext::flag(b, j, e) else {
+        return None;
+    };
+    if q != j && !critical {
+        return None;
+    }
+    let Some((s, z)) = tagged(b, 4, q, e) else {
+        return None;
+    };
+    if z != e {
+        return None;
+    }
+    Some((i, j, s, e))
+}
+
+/// Return the contents of extnValue, or (0, 0) for an absent OID.
+/// A malformed list or a search over the limit fails separately.
+pub fn field(fuel: usize, b: &[u8], p: usize, end: usize, oid: &[u8]) -> Option<(usize, usize)>
+    requires { end ≤ length b.now }
+    ensures { result ≡ specs.field fuel b.now p end oid.now }
+    ensures { (s e : ℕ) → result ≡ Some (s, e) → (s ≤ e) × (e ≤ end) }
+{
+    if fuel == 0 {
+        return if p == end { Some((0, 0)) } else { None };
+    }
+    if p == end {
+        return Some((0, 0));
+    }
+    let Some((i, j, s, e)) = item(b, p, end) else {
+        return None;
+    };
+    if is(b, i, j, oid) {
+        return Some((s, e));
+    }
+    field(fuel - 1, b, e, end, oid)
+}
+
+fn unique(fuel: usize, b: &[u8], p: usize, end: usize) -> bool
+    requires { end ≤ length b.now }
+    ensures { result ≡ specs.unique fuel b.now p end }
+{
+    if fuel == 0 {
+        return if p == end { true } else { false };
+    }
+    if p == end {
+        return true;
+    }
+    let Some((i, j, _, e)) = item(b, p, end) else {
+        return false;
+    };
+    let Some((s, _)) = field(fuel - 1, b, e, end, &b[i..j]) else {
+        return false;
+    };
+    s == 0 && unique(fuel - 1, b, e, end)
+}
+
+fn purpose(b: &[u8], c: &x509::cert::Cert, ca: bool, depth: usize) -> bool
+    requires { c.now.exts.0 ≤ c.now.exts.1 × c.now.exts.1 ≤ length b.now }
+    ensures { result ≡ specs.purpose b.now c.now ca depth }
+{
+    let ku = x509::cert::ext(b, c, 2);
+    let eku = x509::cert::ext(b, c, 3);
+    let Some((authority, limit)) = x509::ext::basic(b, x509::cert::ext(b, c, 1)) else {
+        return false;
+    };
+    let Some(bits) = x509::ext::usage(b, ku) else {
+        return false;
+    };
+    if ku.0 == 0 || !x509::ext::for_signing(b, eku) {
+        return false;
+    }
+    if ca {
+        return authority && depth <= limit && (bits / 4) % 2 == 1;
+    }
+    !authority && limit == 255 && eku.0 != 0 && bits >= 128 && (bits / 4) % 2 == 0
+}
+
+fn profile(b: &[u8], ca: bool, depth: usize, time: u64) -> bool
+    ensures { result ≡ specs.profile b.now ca depth time }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return false;
+    };
+    if c.key != 2 && c.key != 3 {
+        return false;
+    }
+    if time < c.not_before || time > c.not_after {
+        return false;
+    }
+    // This profile has no name constraint processor. Fail closed.
+    if x509::cert::ext(b, &c, 5).0 != 0 {
+        return false;
+    }
+    unique(128, b, c.exts.0, c.exts.1) && purpose(b, &c, ca, depth)
+}
+
+fn link(b: &[u8], parent: &[u8]) -> bool
+    ensures { result ≡ specs.link b.now parent.now }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return false;
+    };
+    let Some(a) = x509::cert::cert(parent) else {
+        return false;
+    };
+    if !is(b, c.issuer.0, c.issuer.1, &parent[a.subject.0..a.subject.1]) {
+        return false;
+    }
+    signature::signed(a.key, &parent[a.key_bits.0..a.key_bits.1], c.alg,
+        &b[c.tbs.0..c.tbs.1], &b[c.sig.0..c.sig.1])
+}
+
+fn path(child: &[u8], chain: &[Vec<u8>], depth: usize, time: u64) -> bool
+    ensures { result ≡ specs.path child.now chain.now depth time }
+{
+    let [parent, rest @ ..] = chain else {
+        return true;
+    };
+    if depth >= 128 || !profile(parent, true, depth, time) || !link(child, parent) {
+        return false;
+    }
+    path(parent, rest, depth + 1, time)
+}
+
+fn spki(b: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ specs.spki b.now }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return None;
+    };
+    if c.subject.1 > c.key_bits.1 {
+        return None;
+    }
+    Some(b[c.subject.1..c.key_bits.1].to_vec())
+}
+
+/// Check a leaf against one authority from the trusted root. Return the
+/// immediate issuer's whole SubjectPublicKeyInfo for the CT log.
+pub fn issued(b: &[u8], chain: &[Vec<u8>], start: u64, end: u64, time: u64) -> Option<Vec<u8>>
+    ensures { result ≡ specs.issued b.now chain.now start end time }
+{
+    let [issuer, ..] = chain else {
+        return None;
+    };
+    if time < start || time > end || !profile(b, false, 0, time) || !path(b, chain, 0, time) {
+        return None;
+    }
+    spki(issuer)
+}
+
+#[cfg(test)]
+mod tests;

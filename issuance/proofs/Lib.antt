@@ -1,0 +1,55 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
+from native.Bool use eqb
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List
+from std.Option use none, some
+from std.Path use refl, sym, ap, ◌≡◌
+from Rattle.issuance.specs use item, field, unique
+from Rattle.x509.specs.Der use is, slice
+
+pub no-field : (b : List ℕ) (p end : ℕ) (oid : List ℕ)
+    → field 0 b p end oid ≡ cond (eqb p end) (some (0, 0)) none
+unfolding field
+no-field _ _ _ _ = refl
+
+pub no-more : (b : List ℕ) (p end : ℕ) → unique 0 b p end ≡ eqb p end
+unfolding unique
+no-more _ _ _ = refl
+
+pub field-step : (m : ℕ) (b : List ℕ) (p end : ℕ) (oid : List ℕ) → 0 < m
+    → field m b p end oid ≡ cond (eqb p end) (some (0, 0)) (elim (item b p end) [
+  | none ↦ none
+  | some x ↦ cond (is b x.0 x.1 oid) (some (x.2, x.3)) (field (m - 1) b x.3 end oid)
+])
+unfolding field
+field-step zero _ _ _ _ h = absurd (omega h)
+field-step (suc m) b p end oid _ =
+  ap (λ fuel. cond (eqb p end) (some (0, 0)) (elim (item b p end) [
+  | none ↦ none
+  | some x ↦ cond (is b x.0 x.1 oid) (some (x.2, x.3)) (field fuel b x.3 end oid)
+])) (let e : suc m - 1 ≡ m = omega in sym e)
+
+pub unique-step : (m : ℕ) (b : List ℕ) (p end : ℕ) → 0 < m
+    → unique m b p end ≡ cond (eqb p end) true (elim (item b p end) [
+  | none ↦ false
+  | some x ↦ elim (field (m - 1) b x.3 end (slice b x.0 x.1)) [
+      | none ↦ false
+      | some v ↦ eqb v.0 0 && unique (m - 1) b x.3 end
+    ]
+])
+unfolding unique
+unique-step zero _ _ _ h = absurd (omega h)
+unique-step (suc m) b p end _ =
+  ap (λ fuel. cond (eqb p end) true (elim (item b p end) [
+  | none ↦ false
+  | some x ↦ elim (field fuel b x.3 end (slice b x.0 x.1)) [
+      | none ↦ false
+      | some v ↦ eqb v.0 0 && unique fuel b x.3 end
+    ]
+])) (let e : suc m - 1 ≡ m = omega in sym e)
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, no-field, no-more, field-step, unique-step)

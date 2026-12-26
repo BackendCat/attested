@@ -1,0 +1,97 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌%◌, ◌/◌
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from Rattle.x509.specs.Der use is, slice, tagged
+from Rattle.x509.specs.Cert use Cert, cert, flag, basic, usage, for_signing, ext
+from Rattle.signature.specs use signed
+
+-- (OID start, OID end, value start, value end = next extension).
+abbrev pub item : List ℕ → ℕ → ℕ → Option (ℕ × ℕ × ℕ × ℕ)
+item b p end = elim (tagged b 48 p end) [
+  | none ↦ none
+  | some x ↦ elim (tagged b 6 x.0 x.1) [
+      | none ↦ none
+      | some o ↦ cond (eqb o.0 o.1) none (elim (flag b o.1 x.1) [
+          | none ↦ none
+          | some f ↦ cond (eqb f.1 o.1 || f.0) (elim (tagged b 4 f.1 x.1) [
+              | none ↦ none
+              | some v ↦ cond (eqb v.1 x.1) (some (x.0, o.1, v.0, x.1)) none
+            ]) none
+        ])
+    ]
+]
+
+unfoldable pub field : ℕ → List ℕ → ℕ → ℕ → List ℕ → Option (ℕ × ℕ)
+field zero b p end oid = cond (eqb p end) (some (0, 0)) none
+field (suc fuel) b p end oid = cond (eqb p end) (some (0, 0)) (elim (item b p end) [
+  | none ↦ none
+  | some x ↦ cond (is b x.0 x.1 oid) (some (x.2, x.3)) (field fuel b x.3 end oid)
+])
+
+unfoldable pub unique : ℕ → List ℕ → ℕ → ℕ → Bool
+unique zero b p end = eqb p end
+unique (suc fuel) b p end = cond (eqb p end) true (elim (item b p end) [
+  | none ↦ false
+  | some x ↦ elim (field fuel b x.3 end (slice b x.0 x.1)) [
+      | none ↦ false
+      | some v ↦ eqb v.0 0 && unique fuel b x.3 end
+    ]
+])
+
+-- The leaf must have both usages. On a CA an EKU, if present,
+-- restricts the chain. A missing pathLenConstraint reads as 255.
+abbrev pub purpose : List ℕ → Cert → Bool → ℕ → Bool
+purpose b c ca depth =
+  let ku = ext b c 2 in
+  let eku = ext b c 3 in
+  elim (basic b (ext b c 1)) [
+    | none ↦ false
+    | some bc ↦ elim (usage b ku) [
+        | none ↦ false
+        | some bits ↦ ltb 0 ku.0 && for_signing b eku &&
+            cond ca (bc.0 && leb depth bc.1 && eqb ((bits / 4) % 2) 1)
+              (cond bc.0 false (eqb bc.1 255 && ltb 0 eku.0 && leb 128 bits && eqb ((bits / 4) % 2) 0))
+      ]
+  ]
+
+abbrev pub profile : List ℕ → Bool → ℕ → ℕ → Bool
+profile b ca depth t = elim (cert b) [
+  | none ↦ false
+  | some c ↦ (eqb c.key 2 || eqb c.key 3) && leb c.not_before t && leb t c.not_after
+      && eqb (ext b c 5).0 0 && unique 128 b c.exts.0 c.exts.1 && purpose b c ca depth
+]
+
+-- Check exactly the bytes covered by the certificate signature.
+-- The name and the public point must come from the same parent.
+abbrev pub link : List ℕ → List ℕ → Bool
+link b parent = elim (cert b) [
+  | none ↦ false
+  | some c ↦ elim (cert parent) [
+      | none ↦ false
+      | some a ↦ is b c.issuer.0 c.issuer.1 (slice parent a.subject.0 a.subject.1)
+          && signed a.key (slice parent a.key_bits.0 a.key_bits.1) c.alg
+               (slice b c.tbs.0 c.tbs.1) (slice b c.sig.0 c.sig.1)
+    ]
+]
+
+-- The final entry is trusted directly. It is still subject to the
+-- same time, usage and CA checks as the intermediates.
+abbrev pub path : List ℕ → List (List ℕ) → ℕ → ℕ → Bool
+path child [] depth t = true
+path child (a ∷ rest) depth t =
+  ltb depth 128 && profile a true depth t && link child a && path a rest (depth + 1) t
+
+abbrev pub spki : List ℕ → Option (List ℕ)
+spki b = elim (cert b) [
+  | none ↦ none
+  | some c ↦ cond (leb c.subject.1 c.key_bits.1) (some (slice b c.subject.1 c.key_bits.1)) none
+]
+
+abbrev pub issued : List ℕ → List (List ℕ) → (start end t : ℕ) → Option (List ℕ)
+issued b [] start end t = none
+issued b (a ∷ rest) start end t =
+  cond (leb start t && leb t end && profile b false 0 t && path b (a ∷ rest) 0 t)
+    (spki a) none
