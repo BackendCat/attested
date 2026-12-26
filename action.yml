@@ -32,10 +32,10 @@ runs:
         [[ $(uname -sm) == 'Linux x86_64' ]] || fail 'Use an x86-64 Linux runner.'
         work=$(mktemp -d "$RUNNER_TEMP/attested.XXXXXXXX")
         trap 'rm -rf -- "$work"' EXIT
-        archive=attested-0.1.0-linux-x86_64.tar.gz
-        digest=94bb1505a40f4943118202f8b3b3694d4c42e096ab232679b654136aee685720
+        archive=attested-0.2.1-linux-x86_64.tar.gz
+        digest=816a6b3a5ae04d4fdfc5a6eb3a676da45796ea55b59f009cacd40ba0d387c314
         curl -qfsSL --proto '=https' --retry 2 --max-time 90 -o "$work/archive" \
-          "https://github.com/BackendCat/attested/releases/download/v0.1.0/$archive" || fail 'Release download failed.'
+          "https://github.com/BackendCat/attested/releases/download/v0.2.1/$archive" || fail 'Release download failed.'
         echo "$digest  archive" | (cd "$work" && sha256sum --check --status) || fail 'Wrong release SHA-256.'
         tar -xzf "$work/archive" -C "$work" --strip-components=1 || fail 'Cannot unpack the release.'
         [[ $REPO =~ ^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$ ]] || fail 'Supply owner/repository.'
