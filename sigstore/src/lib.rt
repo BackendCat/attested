@@ -10,7 +10,20 @@ use statement::matches;
 
 ghost { from Rattle.attested.specs use IsAttested, IsSigned };
 
-fn bytes(j: &Json, field: &str) -> Option<Vec<u8>> {
+ghost { from Rattle.coilson.specs.Find use member_of };
+ghost { from Rattle.coilson.types use String };
+ghost { from Rattle.matrix_encoding.specs use AreBytes, IsBase64 };
+
+fn bytes(j: &Json, field: &str) -> Option<Vec<u8>>
+    ensures complete {
+        (s b : List ℕ) → member_of field.now j.now ≡ Some (String s)
+        → AreBytes b → IsBase64 b s → result ≡ Some b
+    }
+    ensures read {
+        (b : List ℕ) → result ≡ Some b
+        → (s : List ℕ) × (member_of field.now j.now ≡ Some (String s)) × IsBase64 b s
+    }
+{
     let Json::String(s) = j.get(field)? else {
         return None;
     };
