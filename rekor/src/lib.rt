@@ -59,15 +59,9 @@ pub fn checkpoint(origin: &[u8], size: usize, hash: &[u8]) -> Vec<u8>
 /// signature on the checkpoint must agree with this computation.
 pub fn tree(body: &[u8], index: usize, size: usize, path: &[Vec<u8>], hash: &[u8; 32],
             key: &[u8], origin: &[u8], note: &[u8]) -> bool
-    ensures { result ≡ specs.tree body.now index size path.now hash.now key.now origin.now note.now }
+    ensures { (result ≡ true) ↔ specs.tree body.now index size path.now hash.now key.now origin.now note.now }
 {
-    let Some(root) = merkle::root(index, size, path, body) else {
-        return false;
-    };
-    if !x509::der::is(hash, 0, hash.len(), &root) {
-        return false;
-    }
-    signs(key, &checkpoint(origin, size, &root), note)
+    merkle::verify(index, size, path, body, hash) && signs(key, &checkpoint(origin, size, hash), note)
 }
 
 #[cfg(test)]

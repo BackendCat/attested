@@ -1,31 +1,29 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.core.specs.Lemmas.Auto use auto, with_lists
-from Rattle.merkle.specs.Split use grow
-from native.Bool use ltb
-from std.Bool use cond
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-from Rattle.merkle.specs use root
-from Rattle.merkle.specs.Path use exact
-from Rattle.merkle.crate.needs use root-returns-clause-path-goal
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 
-pub first : (n k : ℕ) → grow 0 n k ≡ k
-unfolding grow
-first n k = refl
+from Rattle.merkle.crate.needs use verify-returns-else-fixed-goal, verify-returns-goal
+from Rattle.merkle.specs.PathProof use collected, contents, exact
+from std.List use [], reverse
+from std.Path use sym, ◌≡◌, ◌∙◌
+pub ruleset default_tactic = (auto, with_elements, with_lists)
 
-pub next : (f n k : ℕ) → 0 < f → grow f n k ≡ cond (ltb (k + k) n) (grow (f - 1) n (k + k)) k
-unfolding grow
-next zero _ _ h = absurd (omega h)
-next (suc f) n k _ = ap (λ t. cond (ltb (k + k) n) (grow t n (k + k)) k) omega
+pub verify-returns-else-fixed {𝓁} : verify-returns-else-fixed-goal {𝓁}
+verify-returns-else-fixed known =
+  (λ yes. absurd (grind_qf yes),
+   λ proof. absurd (grind_qf (known.in-None.is, known.fixed-hashes.ensures.value,
+     (collected [] known.args.path.now).1 proof.0)))
 
-pub ruleset default_tactic = (auto, with_lists, first, next)
-
-pub root-returns-clause-path {𝓁} : root-returns-clause-path-goal {𝓁}
-root-returns-clause-path known r =
-  let a = known.args in
-  let same : known.walk.result ≡ root a.index a.size a.path.now a.entry.now =
-    grind (auto, with_lists) in
-  let iff = exact a.index a.size a.path.now a.entry.now r in
-  (λ h. iff.0 (sym same ∙ h), λ h. same ∙ iff.1 h)
+pub verify-returns {𝓁} : verify-returns-goal {𝓁}
+verify-returns known =
+  let args = known.args in
+  let got = sym known.fixed-hashes.ensures.value ∙ known.in-Some.is in
+  let same = contents [] args.path.now _ got in
+  let wide = (collected [] args.path.now).0 (rw same at got) in
+  let reversed : known.deref.result.now ≡ reverse args.path.now =
+    grind (same, known.reverse.ensures.value, known.deref_mut.ensures.before,
+      known.deref_mut.ensures.after, known.deref.ensures.value) in
+  let checked = rw reversed at known.verify_inclusion.ensures.value in
+  let iff = exact args.index args.size args.path.now args.entry.now args.expected.now wide in
+  (λ yes. iff.0 (checked.0 yes), λ proof. checked.1 (iff.1 proof))

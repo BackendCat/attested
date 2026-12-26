@@ -1,4 +1,4 @@
-use super::root;
+use super::verify;
 
 #[test]
 fn short_siblings_and_wrong_depths()
@@ -6,15 +6,17 @@ fn short_siblings_and_wrong_depths()
 {
     let short = vec![vec![0u8; 31]];
     let one = vec![vec![0u8; 32]];
-    assert!(root(0, 2, &short, b"a").is_none());
-    assert!(root(1, 2, &short, b"a").is_none());
-    assert!(root(0, 0, &[], b"a").is_none());
-    assert!(root(0, 1, &one, b"a").is_none());
-    assert!(root(1, 1, &[], b"a").is_none());
-    assert!(root(0, 1, &[], b"a").is_some());
-    assert!(root(0, 3, &one, b"a").is_none());
-    assert!(root(2, 3, &one, b"a").is_some());
-    assert!(root(3, 3, &one, b"a").is_none());
+    // Even when the expected root is computed with this 31-byte sibling.
+    let malformed = b"\x2f\xd2\x7d\x6e\xde\x98\x15\x60\xec\x0d\x47\x81\xa2\xed\xe4\x2f\x72\x99\x63\xc7\xcf\x22\x69\x89\x48\x5b\x28\x8f\xf1\x2a\x6c\xc7";
+    assert!(!verify(0, 2, &short, b"a", malformed));
+    assert!(!verify(1, 2, &short, b"a", &[0; 32]));
+    assert!(!verify(0, 0, &[], b"a", &[0; 32]));
+    assert!(!verify(0, 1, &one, b"a", &[0; 32]));
+    assert!(!verify(1, 1, &[], b"a", &[0; 32]));
+    assert!(verify(0, 1, &[], b"a", &treelog::leaf(b"a")));
+    assert!(!verify(0, 3, &one, b"a", &[0; 32]));
+    assert!(verify(2, 3, &one, b"a", &treelog::node(&[0; 32], &treelog::leaf(b"a"))));
+    assert!(!verify(3, 3, &one, b"a", &[0; 32]));
 }
 
 // The same public archive as the certificate tests. The wire path runs from leaf to root.
@@ -197,7 +199,7 @@ fn release_from_tag()
     ];
     let expected = b"\x45\x54\xea\x90\x21\xcf\xf4\xdc\xef\x86\x56\x8a\x47\x98\xef\x9d\xb4\x7d\xf5\x2b\x6e\xc3\x82\x00\
         \xa2\x88\x95\x8b\xce\x66\x15\x88";
-    assert_eq!(root(240878888, 240878891, &path, entry), Some(*expected));
+    assert!(verify(240878888, 240878891, &path, entry, expected));
 }
 
 #[test]
@@ -384,5 +386,5 @@ fn release_from_main()
     ];
     let expected = b"\x6c\xdf\x80\x3f\xde\x23\x96\xee\x41\xf3\xf9\x8d\xcf\x4f\xf5\xb1\x4a\xe5\xf1\x0c\x2e\xf5\xa2\x53\
         \xce\x58\x1f\x5a\xc9\x1a\x83\x85";
-    assert_eq!(root(240668547, 240668614, &path, entry), Some(*expected));
+    assert!(verify(240668547, 240668614, &path, entry, expected));
 }

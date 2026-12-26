@@ -1,42 +1,19 @@
-pub mod Tree
-pub mod Split
-pub mod Hash
-pub mod Path
-from Rattle.merkle.specs.Tree use Hashing
-from Rattle.merkle.specs.Hash use width
-from Rattle.merkle.specs.Split use split, bounds
-from Rattle.sha256.specs use sha256
-from Prim.Native.Nat use ℕ, ◌-◌
-from native.Bool use eqb, ltb
+pub mod PathProof
+from Prim.Native.Nat use ℕ
+from Rattle.treelog.specs use Bytes, Path, rfc
+from Rattle.treelog.specs.Inclusion use Wide
+from Rattle.treelog.specs.Tree use Climbs, leaf
+from native.Bool use eqb
 from native.List use length
-from std.Bool use cond, ◌&&◌
-from std.List use List, [], ◌∷◌
+from std.Bool use cond
+from std.List use [], ◌++◌, ◌∷◌
 from std.Option use Option, some, none
-from Rattle.merkle.specs.Tree use node, leaf
 
-abbrev pub log : Hashing
-log = record {
-  hash = sha256;
-  hash-length = width;
-  split = split;
-  split-low = λ m. (bounds m).0;
-  split-high = λ m. (bounds m).1;
-}
+abbrev pub collect : Path → Path → Option Path
+collect acc [] = some acc
+collect acc (x ∷ xs) = cond (eqb (length x) 32) (collect (acc ++ [ x ]) xs) none
 
-abbrev pub above : (List ℕ → List ℕ) → Option (List ℕ) → Option (List ℕ)
-above f none = none
-above f (some b) = some (f b)
-
--- Directions follow from index and size. The hashes are combined on
--- the way back up, so the short right edge needs no padding.
-abbrev pub walk : (index size : ℕ) → List (List ℕ) → List ℕ → Option (List ℕ)
-walk i n [] start = cond (eqb n 1 && eqb i 0) (some start) none
-walk i n (top ∷ rest) start =
-  let k = split n in
-  cond (ltb 1 n && eqb (length top) 32)
-    (cond (ltb i k)
-      (above (λ left. node log left top) (walk i k rest start))
-      (above (node log top) (walk (i - k) (n - k) rest start))) none
-
-abbrev pub root : (index size : ℕ) → List (List ℕ) → List ℕ → Option (List ℕ)
-root i n path entry = walk i n path (leaf log entry)
+-- Keep the width condition on both left and right siblings.
+abbrev pub Included : ℕ → ℕ → Path → Bytes → Bytes → Type 0
+Included i n path entry expected =
+  Wide path × Climbs rfc n i n path (leaf rfc entry) expected

@@ -1,0 +1,45 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.treelog.specs use Bytes, Path, rfc, inclusion, ascend, split, bounds
+from Rattle.treelog.specs.Tree use Climbs, leaf
+from Rattle.treelog.specs.Inclusion use Wide, sound, complete
+from Rattle.merkle.specs use collect, Included
+from native.List use length
+from std.List use [], append-nil, append_assoc, reverse, reverse-reverse, ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌↔◌
+from std.Option use some, none
+from std.Path use refl, sym, ◌≡◌
+
+pub collected : (acc xs : Path) → (collect acc xs ≡ some (acc ++ xs)) ↔ Wide xs
+collected acc [] = (λ _. tt, λ _. grind_qf (append-nil acc))
+collected acc (x ∷ xs) =
+  let next = collected (acc ++ [ x ]) xs in
+  (λ yes. (grind_qf yes, next.0 (grind_qf (yes, append_assoc acc [ x ] xs))),
+   λ wide. grind_qf (wide.0, next.1 wide.1, append_assoc acc [ x ] xs))
+
+pub contents : (acc xs result : Path) → collect acc xs ≡ some result → result ≡ acc ++ xs
+contents acc [] result ok = grind_qf (ok, append-nil acc)
+contents acc (x ∷ xs) result ok =
+  let more = contents (acc ++ [ x ]) xs result (grind_qf ok) in
+  grind_qf (more, append_assoc acc [ x ] xs)
+
+inside : (f i n : ℕ) (xs : Path) (start root : Bytes)
+  → Climbs rfc f i n xs start root → i < n
+inside zero i n xs start root c = absurd c
+inside (suc f) i zero xs start root c = absurd c
+inside (suc f) i (suc zero) xs start root c = omega c.0
+inside (suc f) i (suc (suc m)) [] start root c = absurd c
+inside (suc f) i (suc (suc m)) (x ∷ xs) start root (inl c) = omega (c.1, (bounds (suc (suc m)) omega).1)
+inside (suc f) i (suc (suc m)) (x ∷ xs) start root (inr c) =
+  let n = suc (suc m) in
+  let k = split n in
+  omega (c.1, inside f (i - k) (n - k) xs start c.0 c.3)
+
+pub exact : (i n : ℕ) (xs : Path) (entry root : Bytes) → Wide xs →
+  (inclusion i n (reverse xs) entry ≡ some root) ↔ Included i n xs entry root
+exact i n xs entry root wide =
+  let start = leaf rfc entry in
+  (λ yes.
+     let ok : i < n = grind_qf yes in
+     let found : ascend i n xs start ≡ some root = grind_qf (yes, reverse-reverse xs) in
+     (wide, (sound n i n xs start root ok omega wide (rfc.hash-length _) found).0),
+   λ got. grind_qf (inside n i n xs start root got.1, complete n i n xs start root got.1, reverse-reverse xs))

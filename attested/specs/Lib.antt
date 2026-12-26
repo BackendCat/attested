@@ -26,7 +26,7 @@ Logged body i trust =
   let log = trust.log in
   (body ≡ i.body) × (i.log_id ≡ sha256 log.key)
   × (timestamp body i.time i.place log.key log.start log.end i.promise ≡ true)
-  × (tree body i.index i.size i.path i.tree log.key trust.origin i.note ≡ true)
+  × (tree body i.index i.size i.path i.tree log.key trust.origin i.note)
 
 abbrev pub Attestation : Bundle → Trust → Asked → List ℕ → Type 0
 Attestation b trust ask issuer =

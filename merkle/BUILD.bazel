@@ -5,7 +5,7 @@ package(default_visibility = ["//visibility:public"])
 rattle_library(
     name = "merkle",
     deps = [
-        "@passhash//hashing/sha256",
+        "@treelog//:treelog",
         "@rattle//library/std",
     ],
 )

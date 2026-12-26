@@ -1,12 +1,13 @@
 from Prim.Native.Nat use ℕ
 from native.Bool use eqb, leb
 from native.List use length
-from std.Bool use Bool, false, cond, ◌&&◌
+from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use none, some
 from Rattle.x509.specs.Cert use spki
 from Rattle.x509.specs.Der use is
-from Rattle.merkle.specs use root
+from Rattle.merkle.specs use Included
+from std.Path use ◌≡◌
 from Rattle.promise.specs use signature
 from Rattle.entry.specs use base64, hex
 from Rattle.sha256.specs use sha256
@@ -51,8 +52,6 @@ abbrev pub checkpoint : List ℕ → ℕ → List ℕ → List ℕ
 checkpoint origin size hash =
   origin ++ [ 10 ] ++ of_natural size ++ [ 10 ] ++ base64 hash ++ [ 10 ]
 
-abbrev pub tree : List ℕ → ℕ → ℕ → List (List ℕ) → List ℕ → List ℕ → List ℕ → List ℕ → Bool
-tree body index size path hash key origin note = elim (root index size path body) [
-  | none ↦ false
-  | some h ↦ is hash 0 (length hash) h && signs key (checkpoint origin size h) note
-]
+abbrev pub tree : List ℕ → ℕ → ℕ → List (List ℕ) → List ℕ → List ℕ → List ℕ → List ℕ → Type 0
+tree body index size path hash key origin note =
+  Included index size path body hash × (signs key (checkpoint origin size hash) note ≡ true)

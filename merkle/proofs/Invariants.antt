@@ -1,9 +1,12 @@
-from Prim.Native.Nat use ℕ
-from RattleOwnership.References use RefValue
-from std.List use List
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-abbrev pub grow-size : ℕ → ℕ → ℕ → ℕ
-grow-size fuel n k = fuel
+from Rattle.merkle.crate.given use fixed-given
+from Rattle.merkle.specs use collect
+from std.List use []
+from std.Path use ◌≡◌
 
-abbrev pub walk-size : ℕ → ℕ → RefValue (List (List ℕ)) → List ℕ → ℕ
-walk-size index size path start = size
+abbrev pub fixed {𝓁} : fixed-given {𝓁, _}
+fixed = record {
+  loop-item = λ now. collect now.out now.item-iterator ≡ collect [] now.args.path.now;
+}
