@@ -10,7 +10,7 @@ It says nothing about whether the file is safe.
 [![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[One static program](#install) for x86-64 Linux, about 470 KB. [Fetch the record](#install) and [check which keys you trust](#whom-you-trust), or try the included files.
+[One static program](#install) for x86-64 Linux, about 470 KB. See [Mac and ARM](docs/portable.md). [Fetch the record](#install) and [check which keys you trust](#whom-you-trust), or try the included files.
 
 ## Example
 
@@ -43,6 +43,12 @@ download the new archive and fetch its record with the new archive's hash. Chang
 Keep `--repo` and `--workflow` fixed when checking releases from this workflow.
 
 ## Install
+
+The proved build is for x86-64 Linux with AVX2.
+[Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
+Unproved means this build lacks Rattle's compiler proof.
+
+### Proved build
 
 Fetch the program, and look whether it starts:
 
