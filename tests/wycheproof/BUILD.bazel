@@ -1,0 +1,18 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "vectors",
+    deps = [
+        "//third_party/exograph/exo_ecdsa:exo_ecdsa_rt",
+        "//third_party/hognose/crypto",
+        "//third_party/hognose/x509",
+        "@passhash//hashing/sha256",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "wycheproof",
+    size = "medium",
+    crate = ":vectors",
+)

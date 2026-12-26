@@ -1,0 +1,69 @@
+-- Strict DER of an ECDSA signature, SEQUENCE { INTEGER r, INTEGER s } (RFC 3279, section
+-- 2.2.3; X.690, sections 8.3 and 10.1), over lists of bytes. src/der.rt computes these
+-- functions: its contracts say so and the build proves it.
+--
+-- `get_or bytes i 0` is byte i (0 past the end, where every use first checks the length).
+
+from Prim.Native.Nat use ℕ
+from Rattle.exo_der_rt.specs use unsigned_integer
+from native.Bool use eqb, leb, ltb
+from native.List use drop, get_or, length, take
+from std.Bool use Bool, cond, ◌&&◌
+from std.List use List
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- The number's big-endian magnitude: the content without its sign byte, if it has one.
+-- (exo_der_rt's `unsigned_integer` already drops the sign byte, but keeps the single zero
+-- byte of the number 0, which the twin gives as an empty magnitude.)
+abbrev pub magnitude : List ℕ → List ℕ
+magnitude body = cond (ltb 0 (length body) && eqb (get_or body 0 0) 0) (drop 1 body) body
+
+-- The length byte of an INTEGER at the front of `der`, and its content.
+abbrev pub integer_len : List ℕ → ℕ
+integer_len der = get_or der 1 0
+
+abbrev pub integer_body : List ℕ → List ℕ
+integer_body der = take (integer_len der) (drop 2 der)
+
+-- An INTEGER's content as exo_der_rt reads it (`unsigned_integer`: not empty, not
+-- negative, no needless leading zero), its magnitude, and the bytes after it.
+abbrev pub integer_of : List ℕ → Option (List ℕ) → Option (List ℕ × List ℕ)
+integer_of _ none = none
+integer_of after (some m) = some (magnitude m, after)
+
+-- One INTEGER at the front of `der`, tag 02 and a short-form length of at most 49 bytes
+-- (a 384-bit number and its sign byte), its content strict DER: its magnitude, and the
+-- bytes after it.
+abbrev pub der_integer : List ℕ → Option (List ℕ × List ℕ)
+der_integer der =
+  cond (leb 2 (length der) && eqb (get_or der 0 0) 0x02
+        && leb (integer_len der) 49 && leb (integer_len der) (length (drop 2 der)))
+    (integer_of (drop (integer_len der) (drop 2 der)) (unsigned_integer (integer_body der)))
+    none
+
+-- The second INTEGER, after r, which has to end the input.
+abbrev pub der_second : List ℕ → Option (List ℕ × List ℕ) → Option (List ℕ × List ℕ)
+der_second _ none = none
+der_second r (some found) = cond (eqb (length found.1) 0) (some (r, found.0)) none
+
+abbrev pub der_first : Option (List ℕ × List ℕ) → Option (List ℕ × List ℕ)
+der_first none = none
+der_first (some found) = der_second found.0 (der_integer found.1)
+
+-- r and s of a signature: the whole input is one SEQUENCE, tag 30 and a short-form
+-- length that is the rest's, of two INTEGERs and nothing else.
+abbrev pub der_signature : List ℕ → Option (List ℕ × List ℕ)
+der_signature der =
+  cond (leb 2 (length der) && eqb (get_or der 0 0) 0x30
+        && ltb (get_or der 1 0) 0x80 && eqb (get_or der 1 0) (length (drop 2 der)))
+    (der_first (der_integer (drop 2 der)))
+    none
+
+-- What a parser returns is what the spec gives: nothing, or the same parts. `view` reads
+-- the parts out of the code's result (the bytes that its two slices lend).
+abbrev pub Parsed : {A : Type 0} → Option (List ℕ × List ℕ) → (A → List ℕ × List ℕ) → Option A → Type 0
+Parsed none _ none = Unit
+Parsed none _ (some _) = ⊥
+Parsed (some _) _ none = ⊥
+Parsed (some parts) view (some got) = view got ≡ parts

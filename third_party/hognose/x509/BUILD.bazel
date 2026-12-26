@@ -1,0 +1,10 @@
+# Adapted from gersh/hognose. The reader has no TLS dependencies.
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x509",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@rattle//library/std",
+    ],
+)

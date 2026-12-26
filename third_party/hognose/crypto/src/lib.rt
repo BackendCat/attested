@@ -1,0 +1,6 @@
+// Adapted from gersh/hognose. Only the SHA-512 family is included.
+
+#![total]
+#![targets("x86_64-linux")]
+
+pub mod sha512;

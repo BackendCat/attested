@@ -1,0 +1,12 @@
+# Adapted from bigthonk/exograph. Only the Rattle library and its proofs.
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "exo_ecdsa_rt",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@rattle//library/std",
+        "//third_party/exograph/exo_bignum:exo_bignum_rt",
+        "//third_party/exograph/exo_der:exo_der_rt",
+    ],
+)

@@ -1,0 +1,14 @@
+#![targets("x86_64-linux")]
+
+#[cfg(test)]
+mod cases;
+
+#[test]
+fn signing_purpose()
+    panics_only_if { ⊤ }
+{
+    let code = [0u8, 48, 10, 6, 8, 43, 6, 1, 5, 5, 7, 3, 3];
+    let server = [0u8, 48, 10, 6, 8, 43, 6, 1, 5, 5, 7, 3, 1];
+    assert!(x509::ext::for_signing(&code, (1, 13)));
+    assert!(!x509::ext::for_signing(&server, (1, 13)));
+}

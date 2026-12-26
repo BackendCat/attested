@@ -1,0 +1,8 @@
+//! Adapted from gersh/hognose for reading code signing certificates.
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod der;
+pub mod time;
+pub mod cert;
+pub mod ext;

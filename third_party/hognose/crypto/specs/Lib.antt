@@ -1,0 +1,2 @@
+-- Adapted from gersh/hognose. Only the SHA-512 family is included.
+pub mod Sha512
