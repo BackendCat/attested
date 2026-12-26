@@ -1,0 +1,104 @@
+//! Whole-name checks for a leaf that passed issuance.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use x509::der::{is, tagged};
+
+fn claim(b: &[u8], n: u8) -> Option<(usize, usize)>
+    ensures { result ≡ specs.claim b.now n }
+    ensures { (i j : ℕ) → result ≡ Some (i, j) → (i < j) × (j ≤ length b.now) }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return None;
+    };
+    let oid = [6u8, 10, 43, 6, 1, 4, 1, 131, 191, 48, 1, n];
+    let Some((s, e)) = issuance::field(128, b, c.exts.0, c.exts.1, &oid) else {
+        return None;
+    };
+    let Some((i, j)) = tagged(b, 12, s, e) else {
+        return None;
+    };
+    if j != e || i == j {
+        return None;
+    }
+    Some((i, j))
+}
+
+fn says(b: &[u8], n: u8, value: &[u8]) -> bool
+    ensures { result ≡ specs.says b.now n value.now }
+{
+    let Some((i, j)) = claim(b, n) else {
+        return false;
+    };
+    is(b, i, j, value)
+}
+
+fn name(b: &[u8], tag: u8, value: &[u8]) -> bool
+    ensures { result ≡ specs.name b.now tag value.now }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return false;
+    };
+    let (s, e) = x509::cert::ext(b, &c, 4);
+    let Some((i, j)) = tagged(b, 48, s, e) else {
+        return false;
+    };
+    let Some((a, z)) = tagged(b, tag, i, j) else {
+        return false;
+    };
+    j == e && z == j && a < z && is(b, a, z, value)
+}
+
+fn repository(repo: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.GITHUB ++ repo.now }
+{
+    let mut out = Vec::new();
+    out.extend_from_slice(b"https://github.com/");
+    out.extend_from_slice(repo);
+    out
+}
+
+fn uri(repo: &[u8], file: &[u8], branch: &[u8]) -> Vec<u8>
+    ensures { result ≡ repo.now ++ [ 47 ] ++ file.now ++ [ 64 ] ++ branch.now }
+{
+    let mut out = repo.to_vec();
+    out.push(b'/');
+    out.extend_from_slice(file);
+    out.push(b'@');
+    out.extend_from_slice(branch);
+    out
+}
+
+/// Pass the repository as OWNER/NAME and the complete workflow path
+/// relative to it. Even without a requested ref the URI must match .14.
+pub fn workflow(b: &[u8], repo: &[u8], file: &[u8], requested: &Option<Vec<u8>>) -> bool
+    ensures { result ≡ specs.workflow b.now repo.now file.now requested.now }
+{
+    let Some((i, j)) = claim(b, 14) else {
+        return false;
+    };
+    if !says(b, 8, b"https://token.actions.githubusercontent.com") {
+        return false;
+    }
+    let url = repository(repo);
+    if !says(b, 12, &url) {
+        return false;
+    }
+    if !name(b, 134, &uri(&url, file, &b[i..j])) {
+        return false;
+    }
+    match requested {
+        None => true,
+        Some(r) => is(b, i, j, r),
+    }
+}
+
+pub fn signer(b: &[u8], issuer: &[u8], who: &[u8]) -> bool
+    ensures { result ≡ specs.signer b.now issuer.now who.now }
+{
+    says(b, 8, issuer) && (name(b, 134, who) || name(b, 129, who))
+}
+
+#[cfg(test)]
+mod tests;

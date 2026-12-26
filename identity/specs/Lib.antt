@@ -1,0 +1,60 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from Rattle.x509.specs.Der use is, slice, tagged
+from Rattle.x509.specs.Cert use cert, ext
+from Rattle.issuance.specs use field
+
+abbrev pub GITHUB : List ℕ
+GITHUB = [ 104, 116, 116, 112, 115, 58, 47, 47, 103, 105, 116, 104, 117, 98, 46, 99, 111, 109, 47 ]
+
+-- 'https://token.actions.githubusercontent.com'
+abbrev pub ISSUER : List ℕ
+ISSUER = [ 104, 116, 116, 112, 115, 58, 47, 47, 116, 111, 107, 101, 110, 46, 97, 99, 116, 105, 111, 110, 115, 46, 103, 105, 116, 104, 117, 98, 117, 115, 101, 114, 99, 111, 110, 116, 101, 110, 116, 46, 99, 111, 109 ]
+
+-- Fulcio 1.3.6.1.4.1.57264.1.* extensions are DER UTF8String.
+abbrev pub claim : List ℕ → ℕ → Option (ℕ × ℕ)
+claim b n = elim (cert b) [
+  | none ↦ none
+  | some c ↦ elim (field 128 b c.exts.0 c.exts.1 [ 6, 10, 43, 6, 1, 4, 1, 131, 191, 48, 1, n ]) [
+      | none ↦ none
+      | some v ↦ elim (tagged b 12 v.0 v.1) [
+          | none ↦ none
+          | some x ↦ cond (eqb x.1 v.1 && ltb x.0 x.1) (some x) none
+        ]
+    ]
+]
+
+abbrev pub says : List ℕ → ℕ → List ℕ → Bool
+says b n value = elim (claim b n) [
+  | none ↦ false
+  | some x ↦ is b x.0 x.1 value
+]
+
+-- A single GeneralName in the SAN sequence.
+abbrev pub name : List ℕ → ℕ → List ℕ → Bool
+name b tag value = elim (cert b) [
+  | none ↦ false
+  | some c ↦ let san = ext b c 4 in elim (tagged b 48 san.0 san.1) [
+      | none ↦ false
+      | some x ↦ elim (tagged b tag x.0 x.1) [
+          | none ↦ false
+          | some v ↦ eqb x.1 san.1 && eqb v.1 x.1 && ltb v.0 v.1 && is b v.0 v.1 value
+        ]
+    ]
+]
+
+abbrev pub workflow : List ℕ → List ℕ → List ℕ → Option (List ℕ) → Bool
+workflow b repo file requested = elim (claim b 14) [
+  | none ↦ false
+  | some r ↦ let url = GITHUB ++ repo in
+      let full = url ++ [ 47 ] ++ file ++ [ 64 ] ++ slice b r.0 r.1 in
+      says b 8 ISSUER && says b 12 url && name b 134 full
+        && elim requested [ | none ↦ true | some ref ↦ is b r.0 r.1 ref ]
+]
+
+abbrev pub signer : List ℕ → List ℕ → List ℕ → Bool
+signer b issuer who = says b 8 issuer && (name b 134 who || name b 129 who)
