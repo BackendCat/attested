@@ -54,7 +54,7 @@ The proved build is for x86-64 Linux with AVX2.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
 For these files set `file` as in [Download and check](docs/portable.md#download-and-check), then run
-`gh attestation verify "$file" --repo BackendCat/attested --source-ref refs/tags/v0.2.1 --signer-workflow BackendCat/attested/.github/workflows/unproved.yml`.
+`gh attestation verify "$file" --repo BackendCat/attested --source-ref refs/tags/v0.2.2 --signer-workflow BackendCat/attested/.github/workflows/unproved.yml`.
 
 ### Proved build
 
@@ -67,16 +67,16 @@ To download, check the checksum and start the program:
 
 <!-- script -->
 ```sh
-curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.2.1/attested-0.2.1-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c attested-0.2.1-linux-x86_64.tar.gz.sha256 &&
-  tar -xf attested-0.2.1-linux-x86_64.tar.gz &&
-  cd attested-0.2.1-linux-x86_64 &&
+curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.2.2/attested-0.2.2-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c attested-0.2.2-linux-x86_64.tar.gz.sha256 &&
+  tar -xf attested-0.2.2-linux-x86_64.tar.gz &&
+  cd attested-0.2.2-linux-x86_64 &&
   ./attested --version
 ```
 
 <!-- output -->
 ```text
-attested 0.2.1
+attested 0.2.2
 ```
 
 The archive includes [the download, its record and a root for this offline check](examples/README.md).
@@ -111,7 +111,7 @@ Then say `--bundle sha256:*.jsonl --root trusted_root.jsonl`. After that you can
 To verify your first copy with GitHub CLI (`gh`), run this in the folder where you downloaded the program:
 
 ```sh
-gh attestation verify attested-0.2.1-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.2.1
+gh attestation verify attested-0.2.2-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.2.2
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.

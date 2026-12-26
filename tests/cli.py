@@ -110,7 +110,7 @@ wrong("--repo-id takes a number", "verify", file, *rest, *TAG, "--repo-id", "1x"
 wrong("--tag takes", "verify", file, *rest, "--tag")
 wrong("--tag takes", "verify", file, *rest, "--tag", "--commit", COMMIT)
 wrong("--tag takes", "verify", file, *rest, "--tag", "v1\nasked --tag v2")
-for word, begin in ("--help", b"attested 0.2.1\n\nattested verify FILE"), ("--version", b"attested 0.2.1\n"):
+for word, begin in ("--help", b"attested 0.2.2\n\nattested verify FILE"), ("--version", b"attested 0.2.2\n"):
     p = call(word)
     assert p.returncode == 0 and p.stdout.startswith(begin) and not p.stderr, p
 wrong("the first word is verify", "--help", "me", "now")

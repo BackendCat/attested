@@ -23,4 +23,4 @@ else could write, and a withdrawn key in an old root file. A hole in GitHub's or
 Use "Report a vulnerability" on the Security tab of the repository, which is private. Please do not open a public issue before there is a
 fix. Say the version, what you called, and what you saw, and add the record and the root file: both are public data.
 
-Only the latest version is maintained.
+Only the latest release (0.2.2) is maintained.

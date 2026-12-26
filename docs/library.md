@@ -11,7 +11,7 @@ Bazel reads the overrides of your module only, so it has to name what `attested`
 
 ```python
 bazel_dep(name = "attested")
-git_override(module_name = "attested", remote = "https://github.com/BackendCat/attested.git", tag = "v0.2.1")
+git_override(module_name = "attested", remote = "https://github.com/BackendCat/attested.git", tag = "v0.2.2")
 
 bazel_dep(name = "passhash")
 git_override(module_name = "passhash", remote = "https://github.com/BackendCat/passhash.git", tag = "v0.3.0")

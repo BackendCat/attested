@@ -1,6 +1,6 @@
 # Keep a cached tool on a policy mismatch
 
-This caller uses the public attested tag `v0.2.1`. The same signed archive passes for its own tag and fails for the next one. An empty record also fails. In use, supply a root you trust independently of the download. Choose which claims to require explicitly. Here commit is unchecked. Treat the error string as a diagnostic.
+This caller uses the public attested tag `v0.2.2`. The same signed archive passes for its own tag and fails for the next one. An empty record also fails. In use, supply a root you trust independently of the download. Choose which claims to require explicitly. Here commit is unchecked. Treat the error string as a diagnostic.
 
 On success, the contract of `review::verify` ties the evidence to the digest, root and requested policy.
 Tests cover whether the evidence came from the supplied bundle. The caller must hash the bytes it installs.
@@ -29,7 +29,7 @@ END
 cat > MODULE.bazel <<'END'
 module(name = "useattested")
 bazel_dep(name = "attested")
-git_override(module_name = "attested", remote = "https://github.com/BackendCat/attested.git", tag = "v0.2.1")
+git_override(module_name = "attested", remote = "https://github.com/BackendCat/attested.git", tag = "v0.2.2")
 
 bazel_dep(name = "passhash")
 git_override(module_name = "passhash", remote = "https://github.com/BackendCat/passhash.git", tag = "v0.3.0")
@@ -83,9 +83,9 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 END
-curl -fsSL https://raw.githubusercontent.com/BackendCat/attested/v0.2.1/examples/record.jsonl -o record.jsonl
-curl -fsSL https://raw.githubusercontent.com/BackendCat/attested/v0.2.1/examples/trusted_root.jsonl -o trusted_root.jsonl
-curl -fsSL https://raw.githubusercontent.com/BackendCat/attested/v0.2.1/examples/vintage-0.1.0-linux-x86_64.tar.gz -o vintage-0.1.0-linux-x86_64.tar.gz
+curl -fsSL https://raw.githubusercontent.com/BackendCat/attested/v0.2.2/examples/record.jsonl -o record.jsonl
+curl -fsSL https://raw.githubusercontent.com/BackendCat/attested/v0.2.2/examples/trusted_root.jsonl -o trusted_root.jsonl
+curl -fsSL https://raw.githubusercontent.com/BackendCat/attested/v0.2.2/examples/vintage-0.1.0-linux-x86_64.tar.gz -o vintage-0.1.0-linux-x86_64.tar.gz
 bazel build //:check
 "$PWD/bazel-bin/check"
 ```
