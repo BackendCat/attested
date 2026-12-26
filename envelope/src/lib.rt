@@ -1,0 +1,50 @@
+//! What the leaf signed. The certificate must also pass issuance.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.core.specs.Numbers.Decimal use of_natural };
+
+pub fn decimal(n: usize) -> Vec<u8>
+    ensures { result ≡ of_natural n }
+{
+    n.to_string().into_bytes()
+}
+
+fn frame(prefix: &[u8], digits: &[u8], payload: &[u8]) -> Vec<u8>
+    ensures { result ≡ prefix.now ++ digits.now ++ [ 32 ] ++ payload.now }
+{
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(digits);
+    out.push(b' ');
+    out.extend_from_slice(payload);
+    out
+}
+
+fn text(payload: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.text payload.now }
+{
+    frame(b"DSSEv1 28 application/vnd.in-toto+json ", &decimal(payload.len()), payload)
+}
+
+pub fn statement(b: &[u8], payload: &[u8], sig: &[u8]) -> bool
+    ensures { result ≡ specs.statement b.now payload.now sig.now }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return false;
+    };
+    let alg = if c.key == 3 { 5 } else { 4 };
+    signature::signed(c.key, &b[c.key_bits.0..c.key_bits.1], alg, &text(payload), sig)
+}
+
+pub fn blob(b: &[u8], hash: &[u8; 32], sig: &[u8]) -> bool
+    ensures { result ≡ specs.blob b.now hash.now sig.now }
+{
+    let Some(c) = x509::cert::cert(b) else {
+        return false;
+    };
+    signature::digest(c.key, &b[c.key_bits.0..c.key_bits.1], hash, sig)
+}
+
+#[cfg(test)]
+mod tests;

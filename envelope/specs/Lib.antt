@@ -1,0 +1,31 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none, some
+from Rattle.x509.specs.Der use slice
+from Rattle.x509.specs.Cert use cert
+from Rattle.signature.specs use digest, signed
+from Rattle.core.specs.Numbers.Decimal use of_natural
+
+abbrev pub PAE : List ℕ
+PAE = [ 68, 83, 83, 69, 118, 49, 32, 50, 56, 32, 97, 112, 112, 108, 105, 99, 97, 116, 105, 111, 110, 47, 118, 110, 100, 46, 105, 110, 45, 116, 111, 116, 111, 43, 106, 115, 111, 110, 32 ]
+
+-- DSSE v1, fixed application/vnd.in-toto+json payload type.
+abbrev pub text : List ℕ → List ℕ
+text payload = PAE ++ of_natural (length payload) ++ [ 32 ] ++ payload
+
+abbrev pub statement : List ℕ → List ℕ → List ℕ → Bool
+statement b payload sig = elim (cert b) [
+  | none ↦ false
+  | some c ↦ signed c.key (slice b c.key_bits.0 c.key_bits.1)
+      (cond (eqb c.key 3) 5 4) (text payload) sig
+]
+
+-- A blob is already hashed. The signature covers that digest directly.
+abbrev pub blob : List ℕ → List ℕ → List ℕ → Bool
+blob b hash sig = elim (cert b) [
+  | none ↦ false
+  | some c ↦ digest c.key (slice b c.key_bits.0 c.key_bits.1) hash sig
+]
