@@ -1,0 +1,53 @@
+//! A date for a person. It is not proved to be made rightly. Instead it is read again by the reader of the root's dates,
+//! whose contract says what a date means, and it is given only if that one gets the same second.
+
+fn is_leap(year: u64) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+fn digit(n: u64) -> u8 {
+    48 + (n % 10) as u8
+}
+
+/// As in `2026-12-26T02:36:56Z`. `None` after the year 9999.
+pub fn date(seconds: u64) -> Option<Vec<u8>>
+    ensures { specs.Dated result seconds }
+{
+    if seconds > 253402300799 {
+        return None;
+    }
+    let mut days = seconds / 86400;
+    let mut year = 1970u64;
+    'years: while year < 10000 {
+        let length = if is_leap(year) { 366 } else { 365 };
+        if days < length {
+            break;
+        }
+        days -= length;
+        year += 1;
+    }
+    let february = if is_leap(year) { 29 } else { 28 };
+    let mut month = 1u64;
+    for length in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if days < length {
+            break;
+        }
+        days = days.saturating_sub(length);
+        month = month.saturating_add(1);
+    }
+    let day = days.saturating_add(1);
+    let rest = seconds % 86400;
+    let (hour, minute, second) = (rest / 3600, rest / 60 % 60, rest % 60);
+    let text = vec![
+        digit(year / 1000), digit(year / 100), digit(year / 10), digit(year), b'-',
+        digit(month / 10), digit(month), b'-', digit(day / 10), digit(day), b'T',
+        digit(hour / 10), digit(hour), b':', digit(minute / 10), digit(minute), b':',
+        digit(second / 10), digit(second), b'Z',
+    ];
+    if let Some(read) = trusted::stamp(&text) {
+        if read == seconds * 1000 {
+            return Some(text);
+        }
+    }
+    None
+}

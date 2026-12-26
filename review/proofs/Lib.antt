@@ -2,88 +2,116 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
-from Rattle.review.crate.needs use request-returns-goal, verdict-returns-goal
+from Rattle.review.crate.needs use
+  moment-returns-goal, public_root-bytes-preserved-goal, public_root-returns-in-Ok-goal, compare-returns-goal,
+  review-returns-in-Some-2-goal, row-returns-goal, told-returns-goal, verdict-returns-goal
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
-from Rattle.review.crate.needs use review-returns-in-Some-goal
-from std.Path use subst, refl
-from Rattle.review.specs use Valid, Requested
+from Prim.Native.Nat use ℕ
+from std.Option use some
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use subst, refl, ◌∙◌, ◌≡◌
+from Rattle.review.specs use Requested, Valid, agrees, includes, is_asked, is_named, is_tag
+from RattleGenerated.Prelude use Bool, None, Option, Some, false, true
 from Rattle.review.types use Verified
+
 pub ruleset default_tactic = (auto, with_elements, with_lists)
 
 
-pub review-returns-in-Some {𝓁} : review-returns-in-Some-goal {𝓁}
-review-returns-in-Some known v ok =
+pub compare-returns {𝓁} : compare-returns-goal {𝓁}
+compare-returns known ok =
+  let ask = known.args.ask.now in
+  let policy = known.args.policy.now in
+  let repo : ask.repository ≡ policy.repo = grind (with_lists, known.eq.ensures.value, known.if-not-eq.is) in
+  let same : known.clone.result ≡ ask.workflow = grind (equal_clones) in
+  let workflow : includes policy.workflow (some ask.workflow) =
+    subst (λ text. includes policy.workflow (some text)) same (known.require.ensures.value known.in_ok-require.is) in
+  let told : some known.deref-3.result.now ≡ ask.branch = grind only (with_lists, known.deref-3.ensures.value, known.in-Some.is) in
+  let branch : agrees policy.branch ask.branch =
+    subst (agrees policy.branch) told (known.agree.ensures.value known.in_ok-agree.is) in
+  (repo, workflow, branch, known.require-2.ensures.value known.in_ok-require-2.is, known.require-3.ensures.value ok,
+   (known.in-Some.field-0, known.in-Some-2.field-0, known.in-Some.is, known.in-Some-2.is),
+   grind (with_lists, known.eq-2.ensures.value, known.if-not-eq-2.is, known.deref-2.ensures.value))
+
+pub review-returns-in-Some-2 {𝓁} : review-returns-in-Some-2-goal {𝓁}
+review-returns-in-Some-2 known v ok =
   let chosen = rw known.pinned-origin.ensures.value at (known.select-trust.ensures.value _ known.in-Some-select.is) in
   let valid = (known.check.ensures.sound _ known.in-Some-check.is).1 in
   let checked : Verified = record {
       digest = known.args.digest.now; retired = known.retired-retired.result; ca = known.loop-a.a; ct = known.loop-c.c; log = known.args.records.now.log;
       trust = known.in-Some-select.field-0; ask = known.in_ok-ask.field-0;
-      evidence = known.in-Some-check.field-0 } in
-  let requested = known.request-ask.ensures.value _ known.in_ok-ask.is in
-  subst (λ (item : Verified). Valid known.args.digest.now known.args.root.now item × Requested known.args.policy.now item.ask) {x = checked} {y = v}
-    (grind only ok) ((chosen, valid, refl), requested)
+      evidence = known.in-Some-check.field-0; date = known.date-date.result } in
+  let requested = known.compare.ensures.value known.in_ok-compare.is in
+  subst (λ (item : Verified). Valid known.args.digest.now known.args.file.now item × Requested known.args.policy.now item.ask) {x = checked} {y = v}
+    (grind only ok) (((known.args.root.now, known.requires, chosen), valid, refl, known.date-date.ensures.value), requested)
 
+-- ---- The line of the root file
 
-pub request-returns {𝓁} : request-returns-goal {𝓁}
-request-returns known a ok =
-  let workflow = known.require.ensures.value known.in_ok-require.is in
-  let branch = known.require-2.ensures.value known.in_ok-require-2.is in
-  let commit = known.require-3.ensures.value known.in_ok-require-3.is in
-  let number = known.require-4.ensures.value known.in_ok-require-4.is in
-  (grind (equal_clones), grind (workflow, with_lists), grind branch, grind commit, grind number,
-   (known.in_ok-branch.field-0, known.in_ok-commit.field-0, grind_qf, grind_qf), grind only (ok, known.copy_bytes.ensures.value))
+pub public_root-returns-in-Ok {𝓁} : public_root-returns-in-Ok-goal {𝓁}
+public_root-returns-in-Ok known line n ok =
+  ([], [], grind only (ok, append-nil, known.copy_bytes.ensures.value), inl refl, inl refl)
 
+pub public_root-bytes-preserved {𝓁} : public_root-bytes-preserved-goal {𝓁}
+public_root-bytes-preserved known =
+  let (before, read, begins) = known.bytes.invariant in
+  let next : known.bytes.bytes-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+    grind (known.next.ensures.value, known.in-Some.is) in
+  elim known.if-b-eq10.branch [
+      inl way ↦
+        let ten : known.in-Some.field-0.now ≡ 10 = way.if-b-eq10.is in
+        let empty : known.if-b-eq10.line ≡ [] = grind only (way.line-is, way.new-line-then-b-eq10.ensures.value) in
+        (before ++ known.bytes.line ++ [ 10 ],
+         grind only (read, next, ten, empty, append_assoc, with_lists),
+         inr (before ++ known.bytes.line, grind only (append_assoc, with_lists)))
+    | inr way ↦
+        (before, grind only (read, next, way.line-is, way.push.ensures.value, append_assoc, with_lists), begins) ]
+
+-- ---- The text for a person
+
+pub row-returns {𝓁} : row-returns-goal {𝓁}
+row-returns known = elim known.if-asked.branch [
+    inl way ↦ grind only (append-nil, append_assoc, way.if-asked.is, way.value-is, known.join.ensures.value,
+      known.deref.ensures.value, known.join-2.ensures.value, with_lists)
+  | inr way ↦ grind only (append-nil, append_assoc, way.if-asked.is, way.value-is, known.join.ensures.value,
+      known.deref.ensures.value, known.join-2.ensures.value, with_lists) ]
+
+pub told-returns {𝓁} : told-returns-goal {𝓁}
+told-returns known = grind only (append-nil, append_assoc, known.join.ensures.value, known.deref.ensures.value,
+  known.join-2.ensures.value, with_lists)
+
+pub moment-returns {𝓁} : moment-returns-goal {𝓁}
+moment-returns known = rw known.in-None.is (grind only (append-nil, known.decimal.ensures.value, known.deref-2.ensures.value,
+  known.join.ensures.value, with_lists))
+
+asked : (value : Option (List ℕ)) → elim value [ Some _ ↦ true | None ↦ false ] ≡ is_asked value
+asked None = refl
+asked (Some _) = refl
 
 pub verdict-returns {𝓁} : verdict-returns-goal {𝓁}
 verdict-returns known =
-  rw (known.deref-27.ensures.value,
-      known.decimal.ensures.value,
-      known.deref-26.ensures.value,
-      known.join-line-10.ensures.value,
-      known.deref-25.ensures.value,
-      known.display-3.ensures.value,
-      known.deref-24.ensures.value,
-      known.deref-23.ensures.value,
-      known.join-line-9.ensures.value,
-      known.deref-22.ensures.value,
-      known.optional-6.ensures.value,
-      known.told-3.ensures.value,
-      known.deref-21.ensures.value,
-      known.deref-20.ensures.value,
-      known.join-line-8.ensures.value,
-      known.deref-19.ensures.value,
-      known.optional-5.ensures.value,
-      known.told-2.ensures.value,
-      known.deref-18.ensures.value,
-      known.deref-17.ensures.value,
-      known.join-line-7.ensures.value,
-      known.deref-16.ensures.value,
-      known.optional-4.ensures.value,
-      known.told.ensures.value,
-      known.deref-15.ensures.value,
-      known.deref-14.ensures.value,
-      known.join-line-6.ensures.value,
-      known.deref-13.ensures.value,
-      known.optional-3.ensures.value,
-      known.deref-12.ensures.value,
-      known.join-line-5.ensures.value,
-      known.deref-11.ensures.value,
-      known.optional-2.ensures.value,
-      known.deref-10.ensures.value,
-      known.join-line-4.ensures.value,
-      known.deref-9.ensures.value,
-      known.display-2.ensures.value,
-      known.deref-8.ensures.value,
-      known.deref-7.ensures.value,
-      known.join-line-3.ensures.value,
-      known.deref-6.ensures.value,
-      known.optional.ensures.value,
-      known.deref-5.ensures.value,
-      known.join-line-2.ensures.value,
-      known.deref-4.ensures.value,
-      known.display.ensures.value,
-      known.deref-3.ensures.value,
-      known.deref-2.ensures.value,
-      known.join-line.ensures.value,
-      known.deref.ensures.value,
-      known.hex.ensures.value) at known.join-line-11.ensures.value
+  let tag : known.match-branch.tag ≡ is_tag known.args.v.now.ask.branch = elim known.match-branch.branch [
+      inl way ↦ grind only (way.tag-is, way.is_tag-tag.ensures.value, way.deref-in-Some.ensures.value, way.in-Some.is, with_lists)
+    | inr way ↦ grind only (way.tag-is, way.in-None.is) ] in
+  let ref : known.matches!match-branch.value ≡ is_named known.args.policy.now.branch = elim known.matches!match-branch.branch [
+      inl way ↦ grind only (way.value-is, way.matches!in-Exactly.is)
+    | inr way ↦ grind only (way.value-is, way.matches!in-Any.is) ] in
+  let workflow : known.is_some.result ≡ is_asked known.args.policy.now.workflow = known.is_some.ensures.value ∙ asked _ in
+  let commit : known.is_some-2.result ≡ is_asked known.args.policy.now.commit = known.is_some-2.ensures.value ∙ asked _ in
+  let number : known.is_some-3.result ≡ is_asked known.args.policy.now.repository_id = known.is_some-3.ensures.value ∙ asked _ in
+  let title = rw (known.deref.ensures.value, known.hex.ensures.value, append-nil) at known.join-line.ensures.value in
+  rw (
+    known.deref-29.ensures.value, known.note.ensures.value, tag, known.deref-28.ensures.value,
+    known.told-line-5.ensures.value, known.deref-27.ensures.value, known.moment.ensures.value, known.deref-26.ensures.value,
+    known.told-line-4.ensures.value, known.deref-25.ensures.value, known.display-3.ensures.value, known.deref-24.ensures.value,
+    known.deref-23.ensures.value, known.told-line-3.ensures.value, known.deref-22.ensures.value, known.optional-6.ensures.value,
+    known.told-3.ensures.value, known.deref-21.ensures.value, known.deref-20.ensures.value, known.told-line-2.ensures.value,
+    known.deref-19.ensures.value, known.optional-5.ensures.value, known.told-2.ensures.value, known.deref-18.ensures.value,
+    known.deref-17.ensures.value, known.told-line.ensures.value, known.deref-16.ensures.value, known.optional-4.ensures.value,
+    known.told.ensures.value, known.deref-15.ensures.value, known.deref-14.ensures.value, known.row-line-5.ensures.value,
+    known.deref-13.ensures.value, known.optional-3.ensures.value, number, known.deref-12.ensures.value,
+    known.row-line-4.ensures.value, known.deref-11.ensures.value, known.optional-2.ensures.value, commit,
+    known.deref-10.ensures.value, known.row-line-3.ensures.value, known.deref-9.ensures.value, known.display-2.ensures.value,
+    known.deref-8.ensures.value, workflow, known.deref-7.ensures.value, known.row-line-2.ensures.value,
+    known.deref-6.ensures.value, known.optional.ensures.value, ref, known.deref-5.ensures.value,
+    known.row-line.ensures.value, known.deref-4.ensures.value, known.display.ensures.value, known.deref-3.ensures.value,
+    known.deref-2.ensures.value, title) at known.join.ensures.value

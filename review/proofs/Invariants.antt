@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.review.crate.given use public_root-given
+from Rattle.review.specs use Begins
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+-- What was read of the file ends where the present line begins.
+abbrev pub public_root {𝓁} : public_root-given {𝓁, _}
+public_root = record {
+  bytes = λ now. (before : List ℕ) × (before ++ now.line ++ now.bytes-iterator ≡ now.args.text.now) × Begins before;
+}

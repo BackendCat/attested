@@ -1,39 +1,63 @@
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌*◌
 from Rattle.attested.specs use IsAttested
-from Rattle.trusted.specs use Selected
-from Rattle.review.types use Policy, Verified
+from Rattle.trusted.specs use Selected, stamp
+from Rattle.review.types use Any, Exactly, Policy, Verified, Wanted
 from Rattle.attested.types use Asked
 from std.Option use Option, some, none
 from std.Path use ◌≡◌
-from Rattle.sha256.specs use sha256
 from std.Bool use Bool, cond, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use ◌⊎◌
 from native.Bool use leb, ltb
 from native.List use length
 from Rattle.identity.specs use told
 from Rattle.core.specs.Numbers.Decimal use of_natural
 from Rattle.entry.specs use hex
+from Rattle.x509.specs.Der use is
 
 abbrev pub origin : Bool → List ℕ
 origin retired = cond retired
   [ 114, 101, 107, 111, 114, 46, 115, 105, 103, 115, 116, 111, 114, 101, 46, 100, 101, 118, 32, 45, 32, 49, 49, 57, 51, 48, 53, 48, 57, 53, 57, 57, 49, 54, 54, 53, 54, 53, 48, 54 ]
   [ 114, 101, 107, 111, 114, 46, 115, 105, 103, 115, 116, 111, 114, 101, 46, 100, 101, 118, 32, 45, 32, 52, 53, 53, 48, 57, 57, 56, 53, 57, 48, 52, 51, 55, 49, 56, 57, 57, 52, 56 ]
 
+-- gh writes one trusted root on each line. The one that is used is a whole
+-- line of the file, or the whole file.
+abbrev pub Begins : List ℕ → Type 0
+Begins before = (before ≡ []) ⊎ ((earlier : List ℕ) × (before ≡ earlier ++ [ 10 ]))
+
+abbrev pub Ends : List ℕ → Type 0
+Ends after = (after ≡ []) ⊎ ((later : List ℕ) × (after ≡ 10 ∷ later))
+
+abbrev pub IsLine : List ℕ → List ℕ → Type 0
+IsLine line text =
+  (before after : List ℕ) × (before ++ line ++ after ≡ text) × Begins before × Ends after
+
+-- A date is shown only if the reader of the root's dates reads it as this second.
+abbrev pub Dated : Option (List ℕ) → ℕ → Type 0
+Dated none _ = Unit {0}
+Dated (some text) seconds = stamp text ≡ some (seconds * 1000)
+
 abbrev pub Valid : List ℕ → List ℕ → Verified → Type 0
-Valid digest root v =
-  Selected root (origin v.retired) v.ca v.ct v.log v.trust
+Valid digest file v =
+  ((root : List ℕ) × IsLine root file × Selected root (origin v.retired) v.ca v.ct v.log v.trust)
   × IsAttested v.trust v.ask digest v.evidence
   × (v.digest ≡ digest)
+  × Dated v.date v.evidence.bundle.inclusion.time
 
 abbrev pub includes : Option (List ℕ) → Option (List ℕ) → Type 0
 includes none _ = Unit {0}
 includes (some x) actual = actual ≡ some x
 
+-- The ref has no silent default: a person names it, or says that any will do.
+abbrev pub agrees : Wanted → Option (List ℕ) → Type 0
+agrees Any _ = Unit {0}
+agrees (Exactly r) actual = actual ≡ some r
+
 abbrev pub Requested : Policy → Asked → Type 0
 Requested p a =
   (a.repository ≡ p.repo)
   × includes p.workflow (some a.workflow)
-  × includes p.branch a.branch
+  × agrees p.branch a.branch
   × includes p.commit a.commit
   × includes p.repository_id a.repository_id
   × ((ref commit : List ℕ) × (a.branch ≡ some ref) × (a.commit ≡ some commit))
@@ -50,33 +74,66 @@ abbrev pub display : List ℕ → List ℕ
 display b = cond (visible b) b
   [ 60, 101, 109, 112, 116, 121, 44, 32, 110, 111, 110, 45, 65, 83, 67, 73, 73, 32, 111, 114, 32, 111, 118, 101, 114, 32, 49, 48, 50, 52, 32, 98, 121, 116, 101, 115, 62 ]
 
+-- <absent>
 abbrev pub optional : Option (List ℕ) → List ℕ
 optional none = [ 60, 97, 98, 115, 101, 110, 116, 62 ]
 optional (some b) = display b
 
-abbrev pub verdict : Verified → List ℕ
-verdict v =
+abbrev pub is_asked : Option (List ℕ) → Bool
+is_asked none = false
+is_asked (some _) = true
+
+abbrev pub is_named : Wanted → Bool
+is_named Any = false
+is_named (Exactly _) = true
+
+-- "\n  asked      " or "\n  not asked  ". It stands in front of what the certificate
+-- says, so no name that somebody else chose can look like it.
+abbrev pub mark : Bool → List ℕ
+mark asked = cond asked
+  [ 10, 32, 32, 97, 115, 107, 101, 100, 32, 32, 32, 32, 32, 32 ]
+  [ 10, 32, 32, 110, 111, 116, 32, 97, 115, 107, 101, 100, 32, 32 ]
+
+abbrev pub row : Bool → List ℕ → List ℕ → List ℕ
+row asked name value = mark asked ++ name ++ value
+
+-- "\n  told       "
+abbrev pub told_row : List ℕ → List ℕ → List ℕ
+told_row name value = [ 10, 32, 32, 116, 111, 108, 100, 32, 32, 32, 32, 32, 32, 32 ] ++ name ++ value
+
+-- refs/tags/
+abbrev pub TAGS : List ℕ
+TAGS = [ 114, 101, 102, 115, 47, 116, 97, 103, 115, 47 ]
+
+abbrev pub is_tag : Option (List ℕ) → Bool
+is_tag none = false
+is_tag (some ref) = leb 10 (length ref) && is ref 0 10 TAGS
+
+-- "\n  note       this ref is no tag, so an older release would pass too"
+abbrev pub note : Bool → List ℕ
+note tag = cond tag [] [ 10, 32, 32, 110, 111, 116, 101, 32, 32, 32, 32, 32, 32, 32, 116, 104, 105, 115, 32, 114, 101, 102, 32, 105, 115, 32, 110, 111, 32, 116, 97, 103, 44, 32, 115, 111, 32, 97, 110, 32, 111, 108, 100, 101, 114, 32, 114, 101, 108, 101, 97, 115, 101, 32, 119, 111, 117, 108, 100, 32, 112, 97, 115, 115, 32, 116, 111, 111 ]
+
+-- A date, or the number with " seconds after 1970".
+abbrev pub moment : Option (List ℕ) → ℕ → List ℕ
+moment (some text) _ = text
+moment none seconds = of_natural seconds ++ [ 32, 115, 101, 99, 111, 110, 100, 115, 32, 97, 102, 116, 101, 114, 32, 49, 57, 55, 48 ]
+
+-- What each line is called: "--repo ", "--ref ", "--workflow ", "--commit ", "--repo-id ",
+-- "trigger: ", "runner: ", "started by: ", "name of the file: ", "signed at: ".
+abbrev pub verdict : Policy → Verified → List ℕ
+verdict p v =
   let cert = v.evidence.bundle.certificate in
-  -- SHA-256:
-  let line1 = [ 71, 105, 116, 72, 117, 98, 32, 65, 99, 116, 105, 111, 110, 115, 32, 115, 105, 103, 110, 101, 100, 32, 97, 32, 115, 116, 97, 116, 101, 109, 101, 110, 116, 32, 102, 111, 114, 32, 116, 104, 105, 115, 32, 102, 105, 108, 101, 39, 115, 32, 83, 72, 65, 45, 50, 53, 54, 46, 10, 83, 72, 65, 45, 50, 53, 54, 58, 32 ] ++ hex v.digest ++ [ 10, 82, 101, 112, 111, 115, 105, 116, 111, 114, 121, 58, 32 ] in
-  -- Repository:
-  let line2 = line1 ++ display v.ask.repository ++ [ 10, 82, 101, 112, 111, 115, 105, 116, 111, 114, 121, 32, 110, 117, 109, 98, 101, 114, 58, 32 ] in
-  -- Repository number:
-  let line3 = line2 ++ optional v.ask.repository_id ++ [ 10, 83, 105, 103, 110, 101, 114, 32, 119, 111, 114, 107, 102, 108, 111, 119, 58, 32 ] in
-  -- Signer workflow:
-  let line4 = line3 ++ display v.ask.workflow ++ [ 10, 83, 111, 117, 114, 99, 101, 32, 114, 101, 102, 58, 32 ] in
-  -- Source ref:
-  let line5 = line4 ++ optional v.ask.branch ++ [ 10, 83, 111, 117, 114, 99, 101, 32, 99, 111, 109, 109, 105, 116, 58, 32 ] in
-  -- Source commit:
-  let line6 = line5 ++ optional v.ask.commit ++ [ 10, 84, 114, 105, 103, 103, 101, 114, 58, 32 ] in
-  -- Trigger:
-  let line7 = line6 ++ optional (told cert 20) ++ [ 10, 82, 117, 110, 110, 101, 114, 58, 32 ] in
-  -- Runner:
-  let line8 = line7 ++ optional (told cert 11) ++ [ 10, 83, 116, 97, 114, 116, 105, 110, 103, 32, 119, 111, 114, 107, 102, 108, 111, 119, 58, 32 ] in
-  -- Starting workflow:
-  let line9 = line8 ++ optional (told cert 18) ++ [ 10, 83, 117, 98, 106, 101, 99, 116, 32, 110, 97, 109, 101, 58, 32 ] in
-  -- Subject name:
-  let line10 = line9 ++ display v.evidence.subject_name ++ [ 10, 76, 111, 103, 32, 116, 105, 109, 101, 32, 40, 85, 110, 105, 120, 32, 115, 101, 99, 111, 110, 100, 115, 32, 85, 84, 67, 41, 58, 32 ] in
-  -- Log time (Unix seconds UTC):
-  let line11 = line10 ++ of_natural v.evidence.bundle.inclusion.time ++ [ 10, 84, 104, 105, 115, 32, 100, 111, 101, 115, 32, 110, 111, 116, 32, 101, 115, 116, 97, 98, 108, 105, 115, 104, 32, 104, 111, 119, 32, 116, 104, 101, 32, 102, 105, 108, 101, 32, 119, 97, 115, 32, 98, 117, 105, 108, 116, 32, 111, 114, 32, 119, 104, 101, 116, 104, 101, 114, 32, 105, 116, 32, 105, 115, 32, 115, 97, 102, 101, 32, 116, 111, 32, 105, 110, 115, 116, 97, 108, 108, 46 ] in
-  line11
+  -- GitHub Actions signed a statement for this file.
+  let title = [ 71, 105, 116, 72, 117, 98, 32, 65, 99, 116, 105, 111, 110, 115, 32, 115, 105, 103, 110, 101, 100, 32, 97, 32, 115, 116, 97, 116, 101, 109, 101, 110, 116, 32, 102, 111, 114, 32, 116, 104, 105, 115, 32, 102, 105, 108, 101, 46, 10, 32, 32, 83, 72, 65, 45, 50, 53, 54, 32, 32, 32, 32 ] ++ hex v.digest in
+  let repo = title ++ row true [ 45, 45, 114, 101, 112, 111, 32 ] (display v.ask.repository) in
+  let ref = repo ++ row (is_named p.branch) [ 45, 45, 114, 101, 102, 32 ] (optional v.ask.branch) in
+  let workflow = ref ++ row (is_asked p.workflow) [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119, 32 ] (display v.ask.workflow) in
+  let commit = workflow ++ row (is_asked p.commit) [ 45, 45, 99, 111, 109, 109, 105, 116, 32 ] (optional v.ask.commit) in
+  let number = commit ++ row (is_asked p.repository_id) [ 45, 45, 114, 101, 112, 111, 45, 105, 100, 32 ] (optional v.ask.repository_id) in
+  let trigger = number ++ told_row [ 116, 114, 105, 103, 103, 101, 114, 58, 32 ] (optional (told cert 20)) in
+  let runner = trigger ++ told_row [ 114, 117, 110, 110, 101, 114, 58, 32 ] (optional (told cert 11)) in
+  let starter = runner ++ told_row [ 115, 116, 97, 114, 116, 101, 100, 32, 98, 121, 58, 32 ] (optional (told cert 18)) in
+  let name = starter ++ told_row [ 110, 97, 109, 101, 32, 111, 102, 32, 116, 104, 101, 32, 102, 105, 108, 101, 58, 32 ] (display v.evidence.subject_name) in
+  let time = name ++ told_row [ 115, 105, 103, 110, 101, 100, 32, 97, 116, 58, 32 ] (moment v.date v.evidence.bundle.inclusion.time) in
+  -- This tells which workflow signed the file, not whether the file is harmless.
+  time ++ note (is_tag v.ask.branch) ++ [ 10, 84, 104, 105, 115, 32, 116, 101, 108, 108, 115, 32, 119, 104, 105, 99, 104, 32, 119, 111, 114, 107, 102, 108, 111, 119, 32, 115, 105, 103, 110, 101, 100, 32, 116, 104, 101, 32, 102, 105, 108, 101, 44, 32, 110, 111, 116, 32, 119, 104, 101, 116, 104, 101, 114, 32, 116, 104, 101, 32, 102, 105, 108, 101, 32, 105, 115, 32, 104, 97, 114, 109, 108, 101, 115, 115, 46 ]

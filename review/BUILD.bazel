@@ -10,9 +10,10 @@ rattle_library(
         "//identity",
         "//sigstore",
         "//statement",
+        "//third_party/hognose/x509",
         "//trusted",
         "@matrix_client//third_party/coilson",
-        "@passhash//hashing/sha256",
+        "@ratchet//matrix_encoding",
         "@rattle//library/std",
     ],
 )

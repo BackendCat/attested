@@ -26,7 +26,8 @@ fn fraction(b: &[u8]) -> Option<u64>
     Some(a * 100 + c * 10 + d)
 }
 
-fn stamp(b: &[u8]) -> Option<u64>
+/// Milliseconds after 1970, from a date as the root writes it: `2026-12-26T02:36:56Z`.
+pub fn stamp(b: &[u8]) -> Option<u64>
     ensures { result ≡ specs.stamp b.now }
     ensures { (v : ℕ) → result ≡ Some v → v ≤ 253402300799999 }
 {

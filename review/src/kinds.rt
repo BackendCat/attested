@@ -1,0 +1,67 @@
+//! Which records this version can't check, each by its name, so that nobody takes "not supported" for "forged".
+
+use coilson::Json;
+
+/// `None` if the record may be one that this version checks.
+pub fn unsupported(j: &Json) -> Option<String> {
+    let material = j.get("verificationMaterial")?;
+    if j.get("messageSignature").is_some() {
+        return Some(String::from("this is a signature over a file (as cosign sign-blob makes it), not a statement of how it was built"));
+    }
+    if material.get("publicKey").is_some() {
+        return Some(String::from("this was signed with a key of its own, not by a GitHub workflow"));
+    }
+    let entries = match material.get("tlogEntries") {
+        Some(Json::Array(entries)) => entries.len(),
+        _ => 0,
+    };
+    let stamped = match material.get("timestampVerificationData") {
+        Some(Json::Object(fields)) => !fields.is_empty(),
+        _ => false,
+    };
+    if entries == 0 && stamped {
+        if is_release(j) {
+            return Some(String::from("this is GitHub's own record of the release. It says which files belong to it, and names no workflow"));
+        }
+        return Some(String::from("this has an RFC 3161 timestamp and no entry in the public log, as from GitHub's own Sigstore instance for private repositories. This version can't check that, gh can"));
+    }
+    if stamped {
+        return Some(String::from("this has an RFC 3161 timestamp beside the log's time. This version can't check that, gh can"));
+    }
+    let Some(Json::Array(entries)) = material.get("tlogEntries") else {
+        return None;
+    };
+    for entry in entries {
+        if let Some(kind) = entry.get("kindVersion") {
+            if statement::matches(kind, "version", b"0.0.2") {
+                return Some(String::from("this is an entry of Rekor v2, Sigstore's new log. This version checks only Rekor v1, gh checks both"));
+            }
+        }
+    }
+    None
+}
+
+pub fn is_release(j: &Json) -> bool {
+    let Some(envelope) = j.get("dsseEnvelope") else { return false; };
+    let Some(Json::String(text)) = envelope.get("payload") else { return false; };
+    let Some(payload) = matrix_encoding::from_base64_bytes(text.as_bytes()) else { return false; };
+    if !statement::narrow(&payload) {
+        return false;
+    }
+    let Some(statement) = statement::strict(&payload) else { return false; };
+    let Some(Json::String(kind)) = statement.get("predicateType") else { return false; };
+    kind.as_bytes().starts_with(b"https://in-toto.io/attestation/release/")
+}
+
+/// Refuses a statement of another type by its name. The type is checked again with the evidence.
+pub fn provenance(payload: &[u8]) -> Result<(), String> {
+    let j = super::parse(payload)?;
+    if statement::matches(&j, "predicateType", super::PREDICATE) {
+        return Ok(());
+    }
+    let found = match j.get("predicateType") {
+        Some(Json::String(kind)) => super::show(kind.as_bytes()),
+        _ => String::from("nothing"),
+    };
+    Err(format!("this states '{found}', not how the file was built (https://slsa.dev/provenance/v1)"))
+}
