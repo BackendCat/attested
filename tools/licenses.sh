@@ -4,6 +4,7 @@
 # Rattle's library is linked into each program. Not every part of it is in this one, but all its licences are given, since
 # that is simpler to keep true than a choice. The same goes for the three libraries.
 set -euo pipefail
+shopt -s lastpipe  # Keep the table of printed texts across pipelines.
 
 cd "$(dirname "$0")/.."
 upstream=.cache/upstream
@@ -25,10 +26,11 @@ print() {
 }
 # Every licence and notice below the folder $2, under the name $1.
 print_all() {
-  while IFS= read -r -d '' file; do
-    print "$1: ${file#"$2/"}" "$file"
-  done < <(find -L "$2" \( -name .cache -o -name .scratch -o -name 'bazel-*' -o -name tests \) -prune -o -type f \
-    \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' -o -path '*/licenses/*' \) -print0 | LC_ALL=C sort -z)
+  find -L "$2" \( -name .cache -o -name .scratch -o -name 'bazel-*' -o -name tests \) -prune -o -type f \
+    \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' -o -path '*/licenses/*' \) -print0 | LC_ALL=C sort -z |
+    while IFS= read -r -d '' file; do
+      print "$1: ${file#"$2/"}" "$file"
+    done
 }
 print "RustCrypto, https://github.com/RustCrypto/hashes, for SHA-256" hashing/licenses/sha2-MIT
 print_all "exograph, https://github.com/bigthonk/exograph" third_party/exograph
@@ -40,7 +42,8 @@ print_all "treelog, https://github.com/BackendCat/treelog" "$3"
 print "Rattle, https://github.com/anthropics/rattle" $upstream/LICENSE
 print "Rattle: NOTICE" $upstream/NOTICE
 print "Rattle: rattle/NOTICE" $upstream/rattle/NOTICE
-while IFS= read -r -d '' file; do
-  print "Rattle: ${file#"$upstream/"}" "$file"
-done < <(find $upstream/rattle/library $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f -path '*/third_party/*' ! -name '*.rt' \
-  \( -iname '*license' -o -iname 'license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z)
+find $upstream/rattle/library $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f -path '*/third_party/*' ! -name '*.rt' \
+  \( -iname '*license' -o -iname 'license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z |
+  while IFS= read -r -d '' file; do
+    print "Rattle: ${file#"$upstream/"}" "$file"
+  done
