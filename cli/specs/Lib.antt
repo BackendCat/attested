@@ -5,8 +5,8 @@ pub from Rattle.std.specs.System.Fs.Clauses use IsPath
 from Rattle.std.specs.System.Fs.Clauses use Ghost, IsClose, IsOpen, IsRead, IsStart, IsWrite
 from Rattle.std.specs.System.Io use bytes_read
 from Rattle.std.specs.Lemmas.Fs use Means
-from Rattle.review.specs use Valid, verdict
-from Rattle.review.types use Verified
+from Rattle.review.specs use Valid, verdict, Requested
+from Rattle.review.types use Verified, Policy
 from Rattle.sha256.specs use sha256
 from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Known use HasMade, MayBe, Run, Session
@@ -14,9 +14,9 @@ from RattleDescriptions.Io.Sessions use Log, history, no_calls, then_call
 from RattleGenerated.Prelude use None, Option, Some
 from RattleIntegers.Integer use pos
 from RattleLanguage.Options use all
-from native.Bool use leb
+from native.Bool use leb, eqb
 from native.List use length
-from std.Bool use true, ◌&&◌
+from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
@@ -26,9 +26,59 @@ pub record Paths : Type 0 where
   pub bundle : List ℕ
   pub root : List ℕ
 
+pub record Options : Type 0 where
+  pub bundle : Option (List ℕ)
+  pub root : List ℕ
+  pub policy : Policy
+
+abbrev pub system_root : List ℕ
+system_root = [ 47, 101, 116, 99, 47, 97, 116, 116, 101, 115, 116, 101, 100, 47, 116, 114, 117, 115, 116, 101, 100, 95, 114, 111, 111, 116, 46, 106, 115, 111, 110 ]
+
+abbrev pub defaulted : Option (List ℕ) → List ℕ → List ℕ
+defaulted (Some value) _ = value
+defaulted None fallback = fallback
+
+abbrev same_flag : List ℕ → List ℕ → Bool
+same_flag [] [] = true
+same_flag (x ∷ xs) (y ∷ ys) = eqb x y && same_flag xs ys
+same_flag _ _ = false
+
+-- A projection of the arguments on success. No claim that all such
+-- lists are accepted. Each flag takes one value.
+abbrev pub scan : List (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Option (List ℕ) → Options
+scan (f ∷ v ∷ rest) bundle root repo repository_id workflow branch commit =
+  scan rest
+    (cond (same_flag f [ 45, 45, 98, 117, 110, 100, 108, 101 ]) (Some v) bundle)
+    (cond (same_flag f [ 45, 45, 114, 111, 111, 116 ]) (Some v) root)
+    (cond (same_flag f [ 45, 45, 114, 101, 112, 111 ]) (Some v) repo)
+    (cond (same_flag f [ 45, 45, 114, 101, 112, 111, 45, 105, 100 ]) (Some v) repository_id)
+    (cond (same_flag f [ 45, 45, 119, 111, 114, 107, 102, 108, 111, 119 ]) (Some v) workflow)
+    (cond (same_flag f [ 45, 45, 114, 101, 102 ]) (Some v) branch)
+    (cond (same_flag f [ 45, 45, 99, 111, 109, 109, 105, 116 ]) (Some v) commit)
+scan _ bundle root repo repository_id workflow branch commit = record {
+  bundle = bundle;
+  root = defaulted root system_root;
+  policy = record {
+    repo = defaulted repo [];
+    workflow = workflow;
+    branch = branch;
+    repository_id = repository_id;
+    commit = commit;
+  };
+}
+
+abbrev pub options : List (List ℕ) → Options
+options words = scan words None None None None None None None
+
 abbrev pub paths_in : List (List ℕ) → Paths
-paths_in (_ ∷ _ ∷ artifact ∷ _) = record { artifact = artifact; bundle = []; root = [] }
+paths_in (_ ∷ _ ∷ artifact ∷ words) =
+  let o = options words in
+  record { artifact = artifact; bundle = defaulted o.bundle []; root = o.root }
 paths_in _ = record { artifact = []; bundle = []; root = [] }
+
+abbrev pub policy_in : List (List ℕ) → Policy
+policy_in (_ ∷ _ ∷ _ ∷ words) = (options words).policy
+policy_in _ = (options []).policy
 
 -- These calls opened the file and read on, none of them failed, and these are the bytes that they gave.
 pub data HasRead (path : List ℕ) (descriptor : ℕ) : (calls : List Exchange) (bytes : List ℕ) → Type 0 where
@@ -48,24 +98,27 @@ pub record IsWholeFile (path bytes : List ℕ) (calls : List Exchange) : Type 0 
   pub gives_nothing : last.result ≡ pos 0
   pub are_all : before ++ [ last ] ≡ calls
 
-abbrev pub ReadRoot : List ℕ → Log → Type 0
-ReadRoot root now =
-  (path : List ℕ) × (calls later : List Exchange) × IsWholeFile path root calls
-  × (calls ++ later ≡ history 3 now)
+abbrev pub ReadFile : ℕ → List ℕ → List ℕ → Log → Type 0
+ReadFile id path bytes now =
+  (calls later : List Exchange) × IsWholeFile path bytes calls
+  × (calls ++ later ≡ history id now)
 
-abbrev pub Evidence : List ℕ → List ℕ → Log → Type 0
-Evidence text line now =
-  (root : List ℕ) × (v : Verified) × Valid (sha256 text) root v × ReadRoot root now × (line ≡ verdict v)
+abbrev pub Evidence : Paths → Policy → List ℕ → List ℕ → Log → Type 0
+Evidence paths policy text line now =
+  (root : List ℕ) × (v : Verified) × Valid (sha256 text) root v
+  × Requested policy v.ask × ReadFile 3 paths.root root now
+  × ((bundle : List ℕ) × ReadFile 2 paths.bundle bundle now)
+  × (line ≡ verdict v)
 
-abbrev pub IsVerified : Paths → List ℕ → Log → Type 0
-IsVerified paths line now =
-  (text : List ℕ) × (calls later : List Exchange) × IsWholeFile paths.artifact text calls × (calls ++ later ≡ history 1 now)
-  × Evidence text line now
+abbrev pub IsVerified : Paths → Policy → List ℕ → Log → Type 0
+IsVerified paths policy line now =
+  (text : List ℕ) × ReadFile 1 paths.artifact text now × Evidence paths policy text line now
 
-abbrev pub IsSaid : List ℕ → Log → Type 0
-IsSaid artifact now =
+abbrev pub IsSaid : Paths → Policy → Log → Type 0
+IsSaid paths policy now =
   (before later : List Exchange) × (call : Exchange) × (line : List ℕ) × IsWrite 1 (line ++ [ 10 ]) call
-  × (call.result ≡ pos (length (line ++ [ 10 ]))) × ((before ++ [ call ]) ++ later ≡ history 4 now) × IsVerified (record { artifact = artifact; bundle = []; root = [] }) line now
+  × (call.result ≡ pos (length (line ++ [ 10 ]))) × ((before ++ [ call ]) ++ later ≡ history 4 now)
+  × IsVerified paths policy line now
 
 pub data Next (artifact : List ℕ) (earlier : Log) (call : Exchange) : (session : ℕ) → Type 0 where
   opens_artifact : IsOpen (artifact ++ [ 0 ]) call → Next artifact earlier call 1
@@ -74,7 +127,8 @@ pub data Next (artifact : List ℕ) (earlier : Log) (call : Exchange) : (session
   reads : (session descriptor size : ℕ) → IsRead descriptor size call → Next artifact earlier call session
   closes : (session descriptor : ℕ) → IsClose descriptor call → Next artifact earlier call session
   starts : IsStart call → Next artifact earlier call 4
-  says_verified : (line : List ℕ) → IsVerified (record { artifact = artifact; bundle = []; root = [] }) line earlier
+  says_verified : (line : List ℕ) → (bundle root : List ℕ) → (p : Policy)
+    → IsVerified (record { artifact = artifact; bundle = bundle; root = root }) p line earlier
     → IsWrite 1 (line ++ [ 10 ]) call → Next artifact earlier call 4
   says_else : (line : List ℕ) → IsWrite 2 line call → Next artifact earlier call 0
 
@@ -91,11 +145,11 @@ Judging paths = Trace paths.artifact
 abbrev pub IsClaim {κ} : Paths → Ghost {κ} → Type κ
 IsClaim paths ghost = Means ghost (Judging paths)
 
-abbrev pub WasVerified : Paths → List ℕ → Run → Type 0
-WasVerified paths line run = (now : Log) → MayBe run now → IsVerified paths line now
+abbrev pub WasVerified : Paths → Policy → List ℕ → Run → Type 0
+WasVerified paths policy line run = (now : Log) → MayBe run now → IsVerified paths policy line now
 
-abbrev pub WasSaid : Paths → Run → Type 0
-WasSaid paths run = (now : Log) → MayBe run now → IsSaid paths.artifact now
+abbrev pub WasSaid : Paths → Policy → Run → Type 0
+WasSaid paths policy run = (now : Log) → MayBe run now → IsSaid paths policy now
 
 -- What a finished read leaves to rely on, whatever other calls come later.
 abbrev pub Finished : (path bytes : List ℕ) → (old new : Session) → Type 0

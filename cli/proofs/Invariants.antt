@@ -4,8 +4,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
 from Rattle.std.specs.Lemmas.Fs use ghost_for
-from Rattle.attested_cli.crate.given use is_path-given, judge-given, judge_files-given, read_to_end-given
-from Rattle.attested_cli.specs use HasRead, Judging
+from Rattle.attested_cli.crate.given use flags-given, is_path-given, judge-given, judge_files-given, read_to_end-given
+from Rattle.attested_cli.specs use HasRead, Judging, scan, options
 from RattleLanguage.Options use all
 from native.Bool use ltb
 from native.List use length
@@ -37,3 +37,9 @@ judge ghosts = record {
 
 abbrev pub judge_files {𝓁} : judge_files-given {𝓁}
 judge_files = record { judge-ghosts = λ args. record { paths = record { artifact = args.artifact; bundle = args.bundle; root = args.root } } }
+
+abbrev pub flags {𝓁} : flags-given {𝓁, _}
+flags = record {
+  pairs = λ now. scan now.cursor.old now.bundle now.root now.repo now.repository_id now.workflow now.branch now.commit
+    ≡ options now.args.cursor.old;
+}

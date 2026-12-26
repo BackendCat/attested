@@ -26,7 +26,7 @@ enum Failure {
 fn main() -> u8
     always io { Kept (specs.Judging (specs.paths_in this-call.inputs.arguments)) io.log }
     ensures io {
-        result ≡ 0 → specs.IsSaid (specs.paths_in this-call.inputs.arguments).artifact io.log
+        result ≡ 0 → specs.IsSaid (specs.paths_in this-call.inputs.arguments) (specs.policy_in this-call.inputs.arguments) io.log
     }
 {
     let Some((artifact, bundle, root, policy)) = options(&mut env::args()) else {
@@ -49,7 +49,8 @@ fn main() -> u8
 fn options(args: &mut Args) -> Option<(OsString, OsString, OsString, Policy)>
     ensures {
         (a b r : _) (p : _) → result ≡ Some (a, b, r, p) →
-        ((specs.paths_in args.old).artifact ≡ a) × specs.IsPath a × specs.IsPath b × specs.IsPath r
+        (specs.paths_in args.old ≡ record { artifact = a; bundle = b; root = r })
+        × specs.IsPath a × specs.IsPath b × specs.IsPath r × (specs.policy_in args.old ≡ p)
     }
 {
     let _program = args.next_bytes()?;
@@ -61,8 +62,12 @@ fn options(args: &mut Args) -> Option<(OsString, OsString, OsString, Policy)>
     Some((artifact, bundle, root, policy))
 }
 
-fn flags(args: &mut Args) -> Option<(OsString, OsString, Policy)>
-    ensures { (b r : _) (p : _) → result ≡ Some (b, r, p) → specs.IsPath b × specs.IsPath r }
+fn flags(cursor: &mut Args) -> Option<(OsString, OsString, Policy)>
+    ensures {
+        (b r : _) (p : _) → result ≡ Some (b, r, p) →
+        specs.IsPath b × specs.IsPath r × ((specs.options cursor.old).bundle ≡ Some b)
+        × ((specs.options cursor.old).root ≡ r) × ((specs.options cursor.old).policy ≡ p)
+    }
 {
     let mut bundle = None;
     let mut root = None;
@@ -71,41 +76,64 @@ fn flags(args: &mut Args) -> Option<(OsString, OsString, Policy)>
     let mut workflow = None;
     let mut branch = None;
     let mut commit = None;
-    while let Some(flag) = args.next_bytes() {
-        let value = args.next_bytes()?;
+    'pairs: while let Some(flag) = cursor.next_bytes() {
+        let value = cursor.next_bytes()?;
         if value.starts_with(b"--") || flag.len() > 10 {
             return None;
         }
         if flag == b"--bundle" && bundle.is_none() {
             bundle = Some(value.to_vec());
-        } else if flag == b"--root" && root.is_none() {
+            continue;
+        }
+        if flag == b"--root" && root.is_none() {
             root = Some(value.to_vec());
-        } else if !review::visible(value) {
-            return None;
-        } else if flag == b"--repo" && repo.is_none() && repository(value) {
-            repo = Some(value.to_vec());
-        } else if flag == b"--repo-id" && repository_id.is_none() {
-            for &b in value {
-                if !b.is_ascii_digit() {
-                    return None;
-                }
-            }
-            repository_id = Some(value.to_vec());
-        } else if flag == b"--workflow" && workflow.is_none() && value.starts_with(b".github/workflows/")
-                && value.len() > b".github/workflows/".len() && !value.contains(&b'@') {
-            workflow = Some(value.to_vec());
-        } else if flag == b"--ref" && branch.is_none() && value.starts_with(b"refs/") && value.len() > 5 {
-            branch = Some(value.to_vec());
-        } else if flag == b"--commit" && commit.is_none() && review::sha(value) {
-            commit = Some(value.to_vec());
-        } else {
+            continue;
+        }
+        if !review::visible(value) {
             return None;
         }
+        if flag == b"--repo" && repo.is_none() && repository(value) {
+            repo = Some(value.to_vec());
+            continue;
+        }
+        if flag == b"--repo-id" && repository_id.is_none() && decimal(value) {
+            repository_id = Some(value.to_vec());
+            continue;
+        }
+        if flag == b"--workflow" && workflow.is_none() && value.starts_with(b".github/workflows/")
+                && value.len() > b".github/workflows/".len() && !value.contains(&b'@') {
+            workflow = Some(value.to_vec());
+            continue;
+        }
+        if flag == b"--ref" && branch.is_none() && value.starts_with(b"refs/") && value.len() > 5 {
+            branch = Some(value.to_vec());
+            continue;
+        }
+        if flag == b"--commit" && commit.is_none() && review::sha(value) {
+            commit = Some(value.to_vec());
+            continue;
+        }
+        return None;
     }
 
-    let root = root.unwrap_or(b"/etc/attested/trusted_root.json".to_vec());
+    let root = root.unwrap_or(copy_bytes(b"/etc/attested/trusted_root.json"));
     let policy = Policy { repo: repo?, repository_id, workflow, branch, commit };
     Some((path(&bundle?)?, path(&root)?, policy))
+}
+
+fn copy_bytes(text: &[u8]) -> Vec<u8>
+    ensures { result ≡ text.now }
+{
+    text.to_vec()
+}
+
+fn decimal(value: &[u8]) -> bool {
+    for &b in value {
+        if !b.is_ascii_digit() {
+            return false;
+        }
+    }
+    true
 }
 
 fn repository(name: &[u8]) -> bool {
@@ -151,7 +179,7 @@ fn judge_files(artifact: OsString, bundle: OsString, root: OsString, policy: &Po
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging (record { artifact = artifact; bundle = bundle; root = root })) io.log }
     ensures io {
-        result ≡ Ok 0 → specs.WasSaid (record { artifact = artifact; bundle = bundle; root = root }) this-call.ends
+        result ≡ Ok 0 → specs.WasSaid (record { artifact = artifact; bundle = bundle; root = root }) policy.now this-call.ends
     }
 {
     judge(artifact, bundle, root, policy)
@@ -163,7 +191,7 @@ fn judge(artifact: OsString, bundle: OsString, root: OsString, policy: &Policy) 
     requires are_paths { specs.IsPath artifact × specs.IsPath bundle × specs.IsPath root }
     requires io { length io.old ≡ 0 }
     always io { Kept (specs.Judging paths) io.log }
-    ensures io { result ≡ Ok 0 → specs.WasSaid paths this-call.ends }
+    ensures io { result ≡ Ok 0 → specs.WasSaid paths policy.now this-call.ends }
 {
     let Ok(mut artifact) = File::open(artifact) else {
         return Err(Failure::Io(String::from("cannot open artifact")));

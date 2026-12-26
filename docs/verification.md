@@ -92,11 +92,13 @@ Direct users of `statement::strict` on untrusted bytes should call
   decoding of the whole bundle file.
 - [review](../review/specs/Lib.antt) checks the five policy fields.
   [The command](../cli/specs/Lib.antt) ties exit zero to the complete
-  read of the third argument, root bytes read to EOF, selected trust
-  records, verified evidence for the file digest and a full write of
-  the corresponding verdict including the newline. Argument mapping
-  beyond the artifact path is tested separately. This is a claim
-  about reads and writes. It cannot keep a pathname from changing.
+  reads of the three files named by the arguments, including the default
+  root when omitted. The proof includes selected trust records for
+  those root bytes, the five requested constraints, verified evidence
+  for the file digest and a full write of the corresponding verdict
+  including the newline. The file sessions reach EOF. The theorem
+  does not specify a complete wire decoder or protect a pathname
+  from later changes.
 
 ## Comparisons on 2026-12-26
 
