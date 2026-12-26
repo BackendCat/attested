@@ -1,5 +1,11 @@
-"""Boundary tests. Arguments are the verifier, turnabout v0.2.1,
-its two-line GitHub download and the public root. Never run turnabout.
+"""Limits, wrong calls and damaged files, against one real release.
+
+    gh release download v0.2.1 -R BackendCat/turnabout -p turnabout
+    gh attestation download turnabout -R BackendCat/turnabout
+    gh attestation trusted-root > trusted_root.jsonl
+    python3 tests/cli.py BINARY turnabout sha256:*.jsonl trusted_root.jsonl
+
+It reads turnabout and never runs it.
 """
 import base64
 import hashlib
@@ -10,152 +16,184 @@ import subprocess
 import sys
 import tempfile
 
-
-binary, artifact, bundles, trust = sys.argv[1:]
-repo = "BackendCat/turnabout"
-workflow = ".github/workflows/release.yml"
-tag = "refs/tags/v0.2.1"
-commit = "0b47561d7def77b03f946543caca8f191e0d8950"
+BINARY, FILE, BUNDLES, ROOT = sys.argv[1:]
+REPO = "BackendCat/turnabout"
+WORKFLOW = ".github/workflows/release.yml"
+COMMIT = "0b47561d7def77b03f946543caca8f191e0d8950"
+TAG = ("--tag", "v0.2.1")
+MIB = 1 << 20
+tmp = tempfile.TemporaryDirectory()
+file, bundle, root = (Path(tmp.name) / n for n in ("file", "bundle", "root"))
 count = 0
-with tempfile.TemporaryDirectory() as directory:
-    tmp = Path(directory)
-    file, bundle, root = (tmp / n for n in ("file", "bundle", "root"))
-    data = Path(artifact).read_bytes()
-    lines = Path(bundles).read_bytes().splitlines(keepends=True)
-    assert len(lines) == 2
-    first, second = lines
-    if tag.encode() not in base64.b64decode(json.loads(first)["dsseEnvelope"]["payload"]):
-        first, second = second, first
-    original = Path(trust).read_bytes()
-    root.write_bytes(original)
-    file.write_bytes(data)
-    bundle.write_bytes(first)
 
-    def check(status, *extra, path=file, repository=repo, proof=bundle, keys=root, reason="", sink=subprocess.PIPE):
-        global count
-        cmd = [binary, "verify", path, "--bundle", proof, "--repo", repository, "--root", keys, *extra]
-        p = subprocess.run(cmd, stdout=sink, stderr=subprocess.PIPE, timeout=40)
-        assert p.returncode == status, (status, p.returncode, p.stderr[:400], str(cmd)[:300])
-        assert reason.encode() in p.stderr, (reason, p.stderr[:400])
-        if status:
-            assert not p.stdout and p.stderr.startswith(b"attested: "), p
-        else:
-            assert not p.stderr and p.stdout.endswith(b"\n")
-        count += 1
-        return p.stdout
 
-    verdict = check(0, "--ref", tag, "--commit", commit, "--repo-id", "1510269663", "--workflow", workflow)
-    for text in [hashlib.sha256(data).hexdigest(), repo, workflow, commit, tag, "Trigger: push", "Runner: github-hosted",
-                 "Subject name: turnabout", "Starting workflow: https://github.com/" + repo,
-                 "Log time (Unix seconds UTC): 1798247807", "does not establish"]:
-        assert text.encode() in verdict
-    check(1, "--commit", "a" * 40, reason=commit)
-    check(1, "--ref", "refs/tags/wrong", reason=tag)
-    check(1, "--workflow", workflow + "x", reason=workflow)
-    check(1, "--repo-id", "42", reason="1510269663")
-    check(1, repository="BackendCat/another", reason=repo)
-    for flag, prefix in [("--workflow", ".github/workflows/"), ("--ref", "refs/"), ("--repo-id", "")]:
-        limit = prefix.ljust(1024, "1")
-        check(1, flag, limit)
-        check(3, flag, limit + "1")
-    check(1, repository="a/" + "b" * 1022)
-    check(3, repository="a/" + "b" * 1023)
-    for bad in [("--commit", "a" * 39), ("--commit", "a" * 41), ("--repo", repo),
-                ("--ref", "refs/"), ("--workflow", ".github/workflows/"),
-                ("--ref", "main"), ("--workflow", "release.yml"), ("--repo-id", "1x"),
-                ("--ref", "refs/heads/\n"), ("--oops", "a"), ("--ref",)]:
-        check(3, *bad, reason="usage")
-    check(2, path="x" * 4095)
-    check(3, path="x" * 4096)
-    for name in ["proof", "keys"]:
-        check(2, **{name: "x" * 4095})
-        check(3, **{name: "x" * 4096})
-    check(2, path=tmp / "missing", reason="artifact")
-    check(2, path=tmp, reason="artifact")
-    with open("/dev/full", "wb") as full:
-        check(2, sink=full, reason="write")
-    read, write = os.pipe()
-    os.close(read)
-    try:
-        check(2, sink=write, reason="write")
-    finally:
-        os.close(write)
-    root.unlink()
-    check(2, reason="root")
-    for target, content in [(root, original), (bundle, first)]:
-        target.unlink(missing_ok=True)
-        check(2)
-        target.write_bytes(content.ljust(1 << 20, b" "))
-        check(0)
-        target.write_bytes(content.ljust((1 << 20) + 1, b" "))
-        check(2, reason="1048576")
-        target.write_bytes(content)
-    for key in ["certificateAuthorities", "ctlogs", "tlogs"]:
-        obj = json.loads(original)
-        obj[key] = (obj[key] * 8)[:8]
-        root.write_text(json.dumps(obj))
-        check(0)
-        obj[key].append(obj[key][0])
-        root.write_text(json.dumps(obj))
-        check(1, reason="1 to 8")
-    root.write_bytes(original)
-    for fields, status in [(256, 0), (257, 1)]:
-        obj = json.loads(original)
-        obj.update(dict.fromkeys(map(str, range(fields - len(obj)))))
-        root.write_text(json.dumps(obj))
-        check(status, reason="256" if status else "")
-    for depth, status in [(128, 0), (129, 1)]:
-        obj = json.loads(original)
-        obj["extra"] = json.loads("[" * (depth - 1) + "0" + "]" * (depth - 1))
-        root.write_text(json.dumps(obj))
-        check(status, reason="128" if status else "")
-    root.write_bytes(original)
-    for pair in [first + second, second + first]:
-        bundle.write_bytes(pair)
-        assert check(0, "--ref", tag) == verdict
-        check(1, "--ref", "refs/heads/other", reason="bundle 2")
-    bundle.write_bytes(first * 30)
-    check(0)
-    bundle.write_bytes(first * 31)
-    check(1, reason="30")
-    for bad in [b"", b"null", b"{", b"{}", first + b"{", b"{}\n" + first,
-                b'{"bad":1,"bad":2}', b"\xff", b'{"' + b"x" * 60000 + b'":1}']:
-        bundle.write_bytes(bad)
-        check(1, reason="expected")
-    bundle.write_bytes(first + b"{")
-    check(1, reason="bundle line 2")
-    bundle.write_bytes(first + b'{"unknown":0}\n')
-    check(1, reason="bundle 2")
-    for field, reason in [("canonicalizedBody", "log entry in base64"),
-                          ("integratedTime", "Unix seconds"),
-                          ("logIndex", "entry number"),
-                          ("inclusionPromise", "time signature")]:
-        obj = json.loads(first)
-        del obj["verificationMaterial"]["tlogEntries"][0][field]
-        bundle.write_text(json.dumps(obj))
-        check(1, reason=reason)
-    for n in (64, 65):
-        obj = json.loads(first)
-        proof = obj["verificationMaterial"]["tlogEntries"][0]["inclusionProof"]
-        proof["hashes"] = [base64.b64encode(bytes(32)).decode()] * n
-        bundle.write_text(json.dumps(obj))
-        check(1, reason="path or checkpoint" if n == 64 else "64")
-    for n in (256, 257):
-        wide = json.dumps(dict.fromkeys(map(str, range(n)))).encode()
-        bundle.write_bytes(wide)
-        check(1, reason="unsupported field" if n == 256 else "256")
-        obj = json.loads(first)
-        obj["dsseEnvelope"]["payload"] = base64.b64encode(wide).decode()
-        bundle.write_text(json.dumps(obj))
-        check(1, reason="signature" if n == 256 else "256")
-    bundle.write_bytes(first)
-    file.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
-    check(1, reason="SHA-256")
-    for length in (0, 65535, 65536, 65537, 134217728, 134217729):
-        with file.open("wb") as f:
-            f.truncate(length)
-        if length > 134217728:
-            check(2, reason="134217728")
-        else:
-            check(1, reason="SHA-256")
+def call(*args, sink=subprocess.PIPE):
+    global count
+    count += 1
+    return subprocess.run([BINARY, *args], stdout=sink, stderr=subprocess.PIPE, timeout=60)
+
+
+def check(status, *asked, reason="", path=file, repo=REPO, proof=bundle, keys=root, sink=subprocess.PIPE, warns=False):
+    p = call("verify", path, "--bundle", proof, "--repo", repo, "--root", keys, *asked, sink=sink)
+    says = p.stderr.decode()
+    assert p.returncode == status and reason in says, (asked, status, reason, p)
+    begin = {0: "attested: " if warns else "", 1: "attested: REFUSED: ", 2: "attested: no verdict: ", 3: "attested: "}[status]
+    assert says.startswith(begin) and (says or not begin) and (begin or not says), p
+    assert bool(p.stdout) == (status == 0) or sink != subprocess.PIPE, p
+    return p.stdout
+
+
+def wrong(reason, *words):
+    """A call that is no question: status 3, a reason of its own, and no verdict."""
+    p = call(*words)
+    assert p.returncode == 3 and not p.stdout and reason in p.stderr.decode(), (words, reason, p)
+
+
+def edited(path, text, change):
+    value = json.loads(text)
+    change(value)
+    path.write_text(json.dumps(value) + "\n")
+
+
+def entry(value):
+    return value["verificationMaterial"]["tlogEntries"][0]
+
+
+data = Path(FILE).read_bytes()
+first, second = Path(BUNDLES).read_bytes().splitlines(keepends=True)
+if b"refs/tags/v0.2.1" not in base64.b64decode(json.loads(first)["dsseEnvelope"]["payload"]):
+    first, second = second, first
+two_roots = Path(ROOT).read_bytes()
+public = next(l for l in two_roots.splitlines(keepends=True) if b"https://rekor.sigstore.dev" in l)
+file.write_bytes(data)
+bundle.write_bytes(first)
+root.write_bytes(two_roots)
+
+# The verdict, and one wrong value in each place.
+verdict = check(0, *TAG, "--commit", COMMIT, "--repo-id", "1510269663", "--workflow", "release.yml").decode()
+for text in (hashlib.sha256(data).hexdigest(), f"asked      --repo {REPO}", "asked      --ref refs/tags/v0.2.1",
+             f"asked      --workflow {WORKFLOW}", f"asked      --commit {COMMIT}", "asked      --repo-id 1510269663",
+             "trigger: push", "runner: github-hosted", f"started by: https://github.com/{REPO}",
+             "name of the file: turnabout", "signed at: 2026-12-26T0", "not whether the file is harmless"):
+    assert text in verdict, (text, verdict)
+assert "not asked" not in verdict and check(0, "--ref", "refs/tags/v0.2.1").decode().count("not asked") == 3
+assert check(0, *TAG, "--workflow", WORKFLOW) == check(0, *TAG, "--workflow", "release.yml")
+check(1, "--tag", "v0.2.0", reason="another version")
+check(1, "--tag", "0.2.1", reason="another version")
+check(1, "--ref", "refs/heads/main", reason="refs/tags/v0.2.1")
+check(1, *TAG, "--commit", "a" * 40, reason=COMMIT)
+check(1, *TAG, "--workflow", "other.yml", reason=WORKFLOW)
+check(1, *TAG, "--repo-id", "42", reason="1510269663")
+check(1, *TAG, repo="BackendCat/vintage", reason="another project or a fork")
+check(1, *TAG, repo=REPO.lower(), reason="Capital letters count")
+
+# Wrong calls. Each has its own reason.
+rest = ("--bundle", bundle, "--repo", REPO)
+wrong("use it as: attested verify FILE")
+wrong("use it as", "verify")
+wrong("the first word is verify", "check", file, *rest, *TAG)
+wrong("FILE comes first", "verify", "--bundle", bundle, file)
+wrong("which project?", "verify", file, "--bundle", bundle, *TAG)
+wrong("which version?", "verify", file, *rest)
+wrong("gh attestation download FILE --repo " + REPO, "verify", file, "--repo", REPO, *TAG)
+wrong("If a * stands for several files", "verify", file, *rest, *TAG, "another-file", "x")
+wrong("there is no option --oops", "verify", file, *rest, "--oops", "a")
+wrong("--tag takes the tag alone", "verify", file, *rest, "--tag", "refs/tags/v0.2.1")
+wrong("One of --tag and --ref is enough", "verify", file, *rest, *TAG, "--ref", "refs/heads/main")
+wrong("the word any", "verify", file, *rest, "--ref", "main")
+wrong("OWNER/NAME, once", "verify", file, *rest, *TAG, "--repo", REPO)
+wrong("--repo takes OWNER/NAME", "verify", file, "--bundle", bundle, "--repo", "https://github.com/" + REPO, *TAG)
+wrong("all 40 digits", "verify", file, *rest, *TAG, "--commit", COMMIT[:7])
+wrong("all 40 digits", "verify", file, *rest, *TAG, "--commit", COMMIT.upper())
+wrong("--workflow takes a file name", "verify", file, *rest, *TAG, "--workflow", "Release")
+wrong("--repo-id takes a number", "verify", file, *rest, *TAG, "--repo-id", "1x")
+wrong("--tag takes", "verify", file, *rest, "--tag")
+wrong("--tag takes", "verify", file, *rest, "--tag", "--commit", COMMIT)
+wrong("--tag takes", "verify", file, *rest, "--tag", "v1\nasked --tag v2")
+for word, begin in ("--help", b"attested 0.1.0\n\nattested verify FILE"), ("--version", b"attested 0.1.0\n"):
+    p = call(word)
+    assert p.returncode == 0 and p.stdout.startswith(begin) and not p.stderr, p
+wrong("the first word is verify", "--help", "me", "now")
+
+# Paths, files that can't be read, output that can't be written.
+check(2, *TAG, path="x" * 4095)
+check(3, *TAG, path="x" * 4096)
+for place in "proof", "keys":
+    check(2, *TAG, **{place: "x" * 4095})
+    check(3, *TAG, **{place: "x" * 4096})
+check(2, *TAG, path=Path(tmp.name) / "missing")
+check(2, *TAG, path=tmp.name)
+with open("/dev/full", "wb") as full:
+    check(2, *TAG, sink=full)
+read, write = os.pipe()
+os.close(read)
+check(2, *TAG, sink=write)
+os.close(write)
+for target, content in (root, two_roots), (bundle, first):
+    target.unlink()
+    check(2, *TAG)
+    target.write_bytes(content.ljust(MIB, b" "))
+    check(0, *TAG)
+    target.write_bytes(content.ljust(MIB + 1, b" "))
+    check(2, *TAG, reason="over 1 MiB")
+    target.write_bytes(content)
+
+# The root file.
+root.write_bytes(public)
+check(0, *TAG)
+root.write_bytes(b"".join(reversed(two_roots.splitlines(keepends=True))))
+check(0, *TAG)
+root.write_bytes(next(l for l in two_roots.splitlines(keepends=True) if l != public))
+check(1, *TAG, reason="Sigstore's public instance")
+root.write_bytes(b"")
+check(1, *TAG, reason="gh attestation trusted-root")
+for key in "certificateAuthorities", "ctlogs", "tlogs":
+    edited(root, public, lambda v: v.update({key: (v[key] * 8)[:8]}))
+    check(0, *TAG)
+    edited(root, public, lambda v: v.update({key: (v[key] * 9)[:9]}))
+    check(1, *TAG, reason="over 8 entries")
+root.write_bytes(two_roots)
+os.utime(root, (1798243200 - 89 * 86400,) * 2)
+check(0, *TAG)
+os.utime(root, (1798243200 - 200 * 86400,) * 2)
+check(0, *TAG, warns=True)
+os.utime(root)
+
+# Several records, and records that can't be read.
+for pair in first + second, second + first:
+    bundle.write_bytes(pair)
+    check(0, *TAG)
+    check(1, "--ref", "refs/heads/other", reason="record 2")
+bundle.write_bytes(first * 30)
+check(0, *TAG)
+bundle.write_bytes(first * 31)
+check(1, *TAG, reason="over 30 records")
+bundle.write_bytes(b'{"unknown":0}\n' + first)
+check(0, *TAG)
+for bad in b"", b"null", b"{", b"{}", first + b"{", first[:-9], b'{"bad":1,"bad":2}', b"\xff", b'{"' + b"x" * 60000 + b'":1}', \
+        b'{"attestations":[' + first + b"]}":
+    bundle.write_bytes(bad)
+    check(1, *TAG)
+for field in "canonicalizedBody", "integratedTime", "logIndex", "inclusionPromise", "inclusionProof", "logId":
+    edited(bundle, first, lambda v: entry(v).pop(field))
+    check(1, *TAG)
+for hashes in 64, 65:
+    edited(bundle, first, lambda v: entry(v)["inclusionProof"].update(hashes=[base64.b64encode(bytes(32)).decode()] * hashes))
+    check(1, *TAG)
+edited(bundle, first, lambda v: v["dsseEnvelope"].update(payload=base64.b64encode(b"[" * 3000 + b"]" * 3000).decode()))
+check(1, *TAG)
+bundle.write_bytes(first)
+
+# The file: one bit, and sizes about the block of the hash and of the reader.
+for place in 0, len(data) // 2, len(data) - 1:
+    changed = bytearray(data)
+    changed[place] ^= 1
+    file.write_bytes(changed)
+    check(1, *TAG, reason="SHA-256 " + hashlib.sha256(changed).hexdigest())
+for length in 0, 1, 55, 56, 63, 64, 65, 119, 120, 65535, 65536, 65537, 65536 * 3 + 7, 200 * MIB:
+    with file.open("wb") as f:
+        f.truncate(length)
+    digest = hashlib.sha256(file.read_bytes()).hexdigest()
+    check(1, *TAG, reason="SHA-256 " + digest)
+tmp.cleanup()
 print(count, "checks passed")

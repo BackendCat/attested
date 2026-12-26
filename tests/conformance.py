@@ -1,10 +1,13 @@
-"""Offline subset of sigstore-conformance verify-bundle."""
+"""The test cases of github.com/sigstore/sigstore-conformance that fit, against gh.
+
+    python3 tests/conformance.py BINARY sigstore-conformance/test/assets/bundle-verify trusted_root.jsonl
+"""
 import collections
 import json
 from pathlib import Path
 import sys
 
-from compare import judge
+from damaged import judge
 
 
 binary, directory, root = sys.argv[1:]

@@ -148,31 +148,43 @@ struct Records {
 fn public_root(text: &[u8]) -> Result<(Vec<u8>, Records), String>
     ensures { (line : _) (n : _) → result ≡ Ok (line, n) → specs.IsLine line text.now }
 {
-    if let Ok(found) = records(text) {
-        return Ok((copy_bytes(text), found));
+    let mut why = match records(text) {
+        Ok(found) => return Ok((copy_bytes(text), found)),
+        Err(reason) => reason,
+    };
+    if parse(text).is_ok() {
+        return Err(no_use(&why));
     }
     let mut line = Vec::new();
     'bytes: for &b in text {
         if b == 10 {
-            if let Ok(found) = records(&line) {
-                return Ok((line, found));
+            match records(&line) {
+                Ok(found) => return Ok((line, found)),
+                Err(reason) => why = reason,
             }
             line = Vec::new();
         } else {
             line.push(b);
         }
     }
-    match records(&line) {
-        Ok(found) => Ok((line, found)),
-        Err(reason) => Err(format!("the root file is of no use: {reason}. Make a new one: gh attestation trusted-root > FILE")),
+    if !line.is_empty() {
+        match records(&line) {
+            Ok(found) => return Ok((line, found)),
+            Err(reason) => why = reason,
+        }
     }
+    Err(no_use(&why))
+}
+
+fn no_use(reason: &str) -> String {
+    format!("the root file is of no use: {reason}. Make a new one: gh attestation trusted-root > FILE")
 }
 
 fn records(root: &[u8]) -> Result<Records, String> {
     let j = parse(root)?;
     let (Some(Json::Array(cas)), Some(Json::Array(ct)), Some(Json::Array(logs))) =
         (j.get("certificateAuthorities"), j.get("ctlogs"), j.get("tlogs")) else {
-        return Err(String::from("no line of it lists authorities and logs"));
+        return Err(String::from("no line of it is for Sigstore's public instance, rekor.sigstore.dev"));
     };
     if cas.is_empty() || ct.is_empty() || cas.len() > 8 || ct.len() > 8 || logs.len() > 8 {
         return Err(String::from("a list in it is empty or has over 8 entries"));
@@ -185,7 +197,7 @@ fn records(root: &[u8]) -> Result<Records, String> {
             return Ok(Records { authorities: cas.len(), logs: ct.len(), log });
         }
     }
-    Err(String::from("no line of it has the key of Sigstore's public log rekor.sigstore.dev"))
+    Err(String::from("no line of it is for Sigstore's public instance, rekor.sigstore.dev"))
 }
 
 fn pinned(retired: bool) -> &'static [u8]
