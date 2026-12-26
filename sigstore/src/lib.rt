@@ -86,14 +86,14 @@ fn host(origin: &[u8]) -> Vec<u8> {
     name
 }
 
-fn note(j: &Json, trust: &Trust, size: usize, tree: &[u8; 32], id: &[u8; 32]) -> Option<Vec<u8>> {
+fn note(j: &Json, origin: &[u8], size: usize, tree: &[u8; 32], id: &[u8; 32]) -> Option<Vec<u8>> {
     let Json::String(s) = j.get("envelope")? else {
         return None;
     };
     let b = s.as_bytes();
-    let mut prefix = rekor::checkpoint(&trust.origin, size, tree);
+    let mut prefix = rekor::checkpoint(origin, size, tree);
     prefix.extend_from_slice(b"\n\xe2\x80\x94 ");
-    prefix.extend_from_slice(&host(&trust.origin));
+    prefix.extend_from_slice(&host(origin));
     prefix.push(32);
     let n = prefix.len();
     if n >= b.len() || &b[..n] != prefix.as_slice() || b[b.len() - 1] != 10 {
@@ -106,18 +106,26 @@ fn note(j: &Json, trust: &Trust, size: usize, tree: &[u8; 32], id: &[u8; 32]) ->
     Some(sig[4..].to_vec())
 }
 
-fn inclusion(j: &Json, trust: &Trust, kind: &[u8]) -> Option<Inclusion> {
+fn inclusion(j: &Json, origin: &[u8], kind: &[u8], why: &mut &'static str) -> Option<Inclusion> {
+    *why = "expected one log entry, found missing or multiple entries (timestamp-only bundles are unsupported)";
     let t = one(j.get("verificationMaterial")?, "tlogEntries")?;
+    *why = "expected a DSSE v0.0.1 log entry, found a missing or different entry type";
     let version = t.get("kindVersion")?;
     if !matches(version, "kind", kind) || !matches(version, "version", b"0.0.1") {
         return None;
     }
+    *why = "expected an inclusion proof, found none";
     let proof = t.get("inclusionProof")?;
+    *why = "expected a tree size and position, found missing or invalid numbers";
     let size = number(proof, "treeSize")? as usize;
     let index = number(proof, "logIndex")? as usize;
+    *why = "expected a 32-byte log ID, found missing or invalid base64";
     let log_id = hash(bytes(t.get("logId")?, "keyId")?)?;
+    *why = "expected a 32-byte tree hash, found missing or invalid base64";
     let tree = hash(bytes(proof, "rootHash")?)?;
-    let signature = note(proof.get("checkpoint")?, trust, size, &tree, &log_id)?;
+    *why = "expected the pinned log checkpoint with this size, hash and key, found a missing or mismatched note";
+    let signature = note(proof.get("checkpoint")?, origin, size, &tree, &log_id)?;
+    *why = "expected up to 64 base64 path hashes, found an invalid list";
     let Json::Array(hashes) = proof.get("hashes")? else {
         return None;
     };
@@ -132,6 +140,7 @@ fn inclusion(j: &Json, trust: &Trust, kind: &[u8]) -> Option<Inclusion> {
         path.push(from_base64_bytes(s.as_bytes())?);
     }
     path.reverse();
+    *why = "expected log body, signed time, index and time signature, found missing or malformed fields";
     Some(Inclusion {
         body: bytes(&t, "canonicalizedBody")?,
         log_id,
@@ -156,19 +165,23 @@ fn envelope_hash(body: &[u8]) -> Option<[u8; 32]> {
     hash(statement::unhex(&body[start..start + 64])?)
 }
 
-fn dsse(j: &Json, trust: &Trust) -> Option<Bundle> {
+pub fn dsse(j: &Json, origin: &[u8], why: &mut &'static str) -> Option<Bundle> {
+    *why = "expected an in-toto statement, found a missing or incompatible envelope";
     let envelope = j.get("dsseEnvelope")?;
     if j.get("messageSignature").is_some() || !matches(envelope, "payloadType", b"application/vnd.in-toto+json") {
         return None;
     }
-    let inclusion = inclusion(j, trust, b"dsse")?;
-    Some(Bundle {
-        certificate: certificate(j)?,
-        signature: bytes(&one(envelope, "signatures")?, "sig")?,
-        payload: bytes(envelope, "payload")?,
-        envelope_hash: envelope_hash(&inclusion.body)?,
-        inclusion,
-    })
+    *why = "expected a v0.3 bundle with one base64 certificate, found another format or invalid certificate";
+    let certificate = certificate(j)?;
+    *why = "expected one base64 signature, found a missing, malformed or extra signature";
+    let signature = bytes(&one(envelope, "signatures")?, "sig")?;
+    *why = "expected a base64 statement, found missing or malformed payload";
+    let payload = bytes(envelope, "payload")?;
+
+    let inclusion = inclusion(j, origin, b"dsse", why)?;
+    *why = "expected an envelope hash, found a malformed log body";
+    let envelope_hash = envelope_hash(&inclusion.body)?;
+    Some(Bundle { certificate, signature, payload, envelope_hash, inclusion })
 }
 
 fn message(j: &Json, trust: &Trust) -> Option<Blob> {
@@ -181,7 +194,7 @@ fn message(j: &Json, trust: &Trust) -> Option<Blob> {
         certificate: certificate(j)?,
         signature: bytes(signature, "signature")?,
         digest: hash(bytes(digest, "digest")?)?,
-        inclusion: inclusion(j, trust, b"hashedrekord")?,
+        inclusion: inclusion(j, &trust.origin, b"hashedrekord", &mut "")?,
     })
 }
 
@@ -192,7 +205,7 @@ pub fn verify_attestation(digest: &[u8; 32], text: &[u8], trust: &Trust, ask: &A
         return None;
     }
     let j = statement::strict(text)?;
-    attested::verify_attestation(digest, dsse(&j, trust)?, trust, ask)
+    attested::verify_attestation(digest, dsse(&j, &trust.origin, &mut "")?, trust, ask)
 }
 
 /// GitHub downloads put one complete bundle on each line. Keep at
