@@ -46,7 +46,7 @@ pub fn timestamp(body: &[u8], time: u64, place: usize, key: &[u8], start: u64, e
     signs(key, &promise(body, time, key, place), sig)
 }
 
-fn checkpoint(origin: &[u8], size: usize, hash: &[u8]) -> Vec<u8>
+pub fn checkpoint(origin: &[u8], size: usize, hash: &[u8]) -> Vec<u8>
     ensures { result ≡ specs.checkpoint origin.now size hash.now }
 {
     let mut first = origin.to_vec();

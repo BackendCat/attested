@@ -1,0 +1,196 @@
+//! Read one v0.3 bundle at a time. Only the verified evidence is a claim.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use attested::{Asked, Blob, BlobEvidence, Bundle, Evidence, Inclusion, Signer, Trust};
+use coilson::Json;
+use matrix_encoding::from_base64_bytes;
+use statement::matches;
+
+ghost { from Rattle.attested.specs use IsAttested, IsSigned };
+
+fn bytes(j: &Json, field: &str) -> Option<Vec<u8>> {
+    let Json::String(s) = j.get(field)? else {
+        return None;
+    };
+    from_base64_bytes(s.as_bytes())
+}
+
+fn hash(b: Vec<u8>) -> Option<[u8; 32]> {
+    b.try_into().ok()
+}
+
+fn number(j: &Json, field: &str) -> Option<u64> {
+    let n = match j.get(field)? {
+        Json::String(s) => {
+            let v = s.as_str().parse::<u64>().ok()?;
+            if v.to_string().as_str() != s.as_str() {
+                return None;
+            }
+            v
+        }
+        Json::Number(n) => n.as_u64()?,
+        _ => return None,
+    };
+    if n > 9223372036854775807 {
+        return None;
+    }
+    Some(n)
+}
+
+fn one(j: &Json, field: &str) -> Option<Json> {
+    let Json::Array(a) = j.get(field)? else {
+        return None;
+    };
+    let [entry] = a.as_slice() else {
+        return None;
+    };
+    Some(entry.clone())
+}
+
+fn certificate(j: &Json) -> Option<Vec<u8>> {
+    if !matches(j, "mediaType", b"application/vnd.dev.sigstore.bundle.v0.3+json")
+        && !matches(j, "mediaType", b"application/vnd.dev.sigstore.bundle+json;version=0.3") {
+        return None;
+    }
+    let material = j.get("verificationMaterial")?;
+    if material.get("x509CertificateChain").is_some() || material.get("publicKey").is_some() {
+        return None;
+    }
+    bytes(material.get("certificate")?, "rawBytes")
+}
+
+// The name on the signature line is the host, before " - TREE_ID".
+fn host(origin: &[u8]) -> Vec<u8> {
+    let mut name = Vec::new();
+    for b in origin {
+        if *b == 32 {
+            break;
+        }
+        name.push(*b);
+    }
+    name
+}
+
+fn note(j: &Json, trust: &Trust, size: usize, tree: &[u8; 32], id: &[u8; 32]) -> Option<Vec<u8>> {
+    let Json::String(s) = j.get("envelope")? else {
+        return None;
+    };
+    let b = s.as_bytes();
+    let mut prefix = rekor::checkpoint(&trust.origin, size, tree);
+    prefix.extend_from_slice(b"\n\xe2\x80\x94 ");
+    prefix.extend_from_slice(&host(&trust.origin));
+    prefix.push(32);
+    let n = prefix.len();
+    if n >= b.len() || &b[..n] != prefix.as_slice() || b[b.len() - 1] != 10 {
+        return None;
+    }
+    let sig = from_base64_bytes(&b[n..b.len() - 1])?;
+    if sig.len() <= 4 || &sig[..4] != &id[..4] {
+        return None;
+    }
+    Some(sig[4..].to_vec())
+}
+
+fn inclusion(j: &Json, trust: &Trust, kind: &[u8]) -> Option<Inclusion> {
+    let t = one(j.get("verificationMaterial")?, "tlogEntries")?;
+    let version = t.get("kindVersion")?;
+    if !matches(version, "kind", kind) || !matches(version, "version", b"0.0.1") {
+        return None;
+    }
+    let proof = t.get("inclusionProof")?;
+    let size = number(proof, "treeSize")? as usize;
+    let index = number(proof, "logIndex")? as usize;
+    let log_id = hash(bytes(t.get("logId")?, "keyId")?)?;
+    let tree = hash(bytes(proof, "rootHash")?)?;
+    let signature = note(proof.get("checkpoint")?, trust, size, &tree, &log_id)?;
+    let Json::Array(hashes) = proof.get("hashes")? else {
+        return None;
+    };
+    if hashes.len() > 64 {
+        return None;
+    }
+    let mut path = Vec::new();
+    for item in hashes {
+        let Json::String(s) = item else {
+            return None;
+        };
+        path.push(from_base64_bytes(s.as_bytes())?);
+    }
+    path.reverse();
+    Some(Inclusion {
+        body: bytes(&t, "canonicalizedBody")?,
+        log_id,
+        time: number(&t, "integratedTime")?,
+        place: number(&t, "logIndex")? as usize,
+        promise: bytes(t.get("inclusionPromise")?, "signedEntryTimestamp")?,
+        index,
+        size,
+        tree,
+        path,
+        note: signature,
+    })
+}
+
+// Only envelopeHash is unavailable to the writer. The verifier compares
+// the whole written entry with the original, including this field.
+fn envelope_hash(body: &[u8]) -> Option<[u8; 32]> {
+    let start = b"{\"apiVersion\":\"0.0.1\",\"kind\":\"dsse\",\"spec\":{\"envelopeHash\":{\"algorithm\":\"sha256\",\"value\":\"".len();
+    if body.len() < start + 64 {
+        return None;
+    }
+    hash(statement::unhex(&body[start..start + 64])?)
+}
+
+fn dsse(j: &Json, trust: &Trust) -> Option<Bundle> {
+    let envelope = j.get("dsseEnvelope")?;
+    if j.get("messageSignature").is_some() || !matches(envelope, "payloadType", b"application/vnd.in-toto+json") {
+        return None;
+    }
+    let inclusion = inclusion(j, trust, b"dsse")?;
+    Some(Bundle {
+        certificate: certificate(j)?,
+        signature: bytes(&one(envelope, "signatures")?, "sig")?,
+        payload: bytes(envelope, "payload")?,
+        envelope_hash: envelope_hash(&inclusion.body)?,
+        inclusion,
+    })
+}
+
+fn message(j: &Json, trust: &Trust) -> Option<Blob> {
+    let signature = j.get("messageSignature")?;
+    let digest = signature.get("messageDigest")?;
+    if j.get("dsseEnvelope").is_some() || !matches(digest, "algorithm", b"SHA2_256") {
+        return None;
+    }
+    Some(Blob {
+        certificate: certificate(j)?,
+        signature: bytes(signature, "signature")?,
+        digest: hash(bytes(digest, "digest")?)?,
+        inclusion: inclusion(j, trust, b"hashedrekord")?,
+    })
+}
+
+pub fn verify_attestation(digest: &[u8; 32], text: &[u8], trust: &Trust, ask: &Asked) -> Option<Evidence>
+    ensures { (e : _) → result ≡ Some e → IsAttested trust.now ask.now digest.now e }
+{
+    if text.len() > 1048576 {
+        return None;
+    }
+    let j = statement::strict(text)?;
+    attested::verify_attestation(digest, dsse(&j, trust)?, trust, ask)
+}
+
+pub fn verify_blob(digest: &[u8; 32], text: &[u8], trust: &Trust, who: &Signer) -> Option<BlobEvidence>
+    ensures { (e : _) → result ≡ Some e → IsSigned trust.now who.now digest.now e }
+{
+    if text.len() > 1048576 {
+        return None;
+    }
+    let j = statement::strict(text)?;
+    attested::verify_blob(digest, message(&j, trust)?, trust, who)
+}
+
+#[cfg(test)]
+mod tests;
