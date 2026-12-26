@@ -27,7 +27,7 @@ cat "${4##*:}"
     curl.chmod(0o700)
     def run(code, *args):
         r = subprocess.run([helper, *args], cwd=d, env={"PATH": f"{d}:/usr/bin:/bin", "HOME": folder},
-                           capture_output=True, timeout=20)
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
         assert r.returncode == code, (args, r.returncode, r.stderr)
         if args[0] == "verify" and code in (0, 1):
             assert [x for x in r.stdout.splitlines() if x.startswith(b"Checking ")] == [
@@ -49,6 +49,11 @@ cat "${4##*:}"
     assert not run(3, "fetch", "made/tool", a, a)
     os.link(d/a, d/"alias")
     assert not run(3, *policy, a, "alias")
+    os.link(d/a, d/"-")
+    os.link(d/(a+".attestation.json"), d/"-.attestation.json")
+    assert run(0, *policy, "-").startswith(b"Checking -\n")
+    assert not run(3, *policy, "-", "./-")
+    assert not run(3, "fetch", "made/tool", "-", a)
     for path in ["one\nsecond", "one\rsecond", "--wheel"]:
         shutil.copy(d/a, d/path)
         shutil.copy(d/(a+".attestation.json"), d/(path+".attestation.json"))
