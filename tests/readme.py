@@ -25,18 +25,20 @@ named = set(re.findall(r"--[a-z-]+", calls))
 assert len(named) >= 6 and all(o in options for o in named), named
 
 example = readme.split("## Example", 1)[1].split("\n## ", 1)[0]
-fetch, check, shown, curl = re.findall(r"```(?:sh)?\n(.*?)```", example, re.S)
+ask, shown = re.findall(r"```(?:sh)?\n(.*?)```", example, re.S)
+install = readme.split("## Install", 1)[1].split("\n## ", 1)[0]
+_, started, by_curl, by_gh, _ = re.findall(r"```(?:sh|text)?\n(.*?)```", install, re.S)
+assert started == says and " ".join(ask.split()) in " ".join(by_curl.split()), "Install makes another call than the example shows"
 with tempfile.TemporaryDirectory() as folder:
     (Path(folder) / "attested").symlink_to(program)
     around = os.environ | {"PATH": folder + ":" + os.environ["PATH"]}
-    subprocess.run(["bash", "-euc", fetch], cwd=folder, env=around, check=True, stdout=subprocess.DEVNULL)
-    done = subprocess.run(["bash", "-euc", check], cwd=folder, env=around, check=True, capture_output=True, text=True)
-    assert done.stdout == shown and not done.stderr, done
-    other = check.replace("sha256:*.jsonl", "record.json").replace("trusted_root.jsonl", "trusted_root.json")
     # Without a login GitHub answers an address 60 times an hour, and the computers of its workflows share theirs.
     login = '-H "Authorization: Bearer $GH_TOKEN" ' if os.environ.get("GH_TOKEN") else ""
-    curl = curl.replace("curl -fo record.json", f"curl {login}-fo record.json").replace("curl ", "curl -sS ")
-    subprocess.run(["bash", "-euc", curl], cwd=folder, check=True)
+    curl = by_curl.replace("curl -fo record.json", f"curl {login}-fo record.json").replace("curl ", "curl -sS ")
+    done = subprocess.run(["bash", "-euc", curl], cwd=folder, env=around, check=True, capture_output=True, text=True)
+    assert done.stdout == shown and not done.stderr, done
+    subprocess.run(["bash", "-euc", by_gh], cwd=folder, env=around, check=True, stdout=subprocess.DEVNULL)
+    other = ask.replace("record.json", "sha256:*.jsonl").replace("trusted_root.json", "trusted_root.jsonl")
     done = subprocess.run(["bash", "-euc", other], cwd=folder, env=around, check=True, capture_output=True, text=True)
     assert done.stdout == shown and not done.stderr, done
 print("README.md shows what the program does")

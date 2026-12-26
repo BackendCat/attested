@@ -11,21 +11,15 @@ needs neither, and no network.
 
 ## Example
 
-On a computer with a network, fetch a release, its record and Sigstore's public keys:
+Whoever can swap a file on a release page can swap the checksum beside it. The record that GitHub Actions signed while it built the file
+can't be swapped that way. Here somebody got an archive of [vintage](https://github.com/BackendCat/vintage), and asks before unpacking it:
 
 ```sh
-gh release download v0.1.0 --repo BackendCat/vintage --pattern '*.tar.gz'
-gh attestation download vintage-0.1.0-linux-x86_64.tar.gz --repo BackendCat/vintage
-gh attestation trusted-root > trusted_root.jsonl
+attested verify vintage-0.1.0-linux-x86_64.tar.gz --bundle record.json \
+  --repo BackendCat/vintage --tag v0.1.0 --workflow release.yml --root trusted_root.json
 ```
 
-Then anywhere, before you unpack it:
-
-```sh
-attested verify vintage-0.1.0-linux-x86_64.tar.gz --bundle sha256:*.jsonl \
-  --repo BackendCat/vintage --tag v0.1.0 --workflow release.yml --root trusted_root.jsonl
-```
-
+<!-- output of the next script -->
 ```
 GitHub Actions signed a statement for this file.
   SHA-256    8a3ce6ac7db700ba34361a07b493841477e49371281cc01d15984087c9e8c13b
@@ -45,13 +39,54 @@ This tells which workflow signed the file, not whether the file is harmless.
 `asked` was compared with your question. `not asked` and `told` only show what the certificate says. Keep the call in a script,
 and change only the tag for the next release.
 
-Without gh, curl gets the same, if you trust the connection for the keys ([why gh is better for them](docs/root.md#without-gh)):
+## Install
+
+Fetch the program, and look whether it starts:
+
+<!-- script -->
+```sh
+curl -fLO "https://github.com/BackendCat/attested/releases/download/v0.1.0/attested-0.1.0-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c attested-0.1.0-linux-x86_64.tar.gz.sha256 &&
+  tar -xf attested-0.1.0-linux-x86_64.tar.gz &&
+  cd attested-0.1.0-linux-x86_64 &&
+  ./attested --version
+```
+
+<!-- output -->
+```text
+attested 0.1.0
+```
+
+Then fetch the archive from above, its record and Sigstore's public keys. No login is needed, and the last call says yes in the same words:
+
+<!-- script -->
+```sh
+curl -fLO https://github.com/BackendCat/vintage/releases/download/v0.1.0/vintage-0.1.0-linux-x86_64.tar.gz &&
+  hash=$(sha256sum vintage-0.1.0-linux-x86_64.tar.gz | cut -d ' ' -f 1) &&
+  curl -fo record.json https://api.github.com/repos/BackendCat/vintage/attestations/sha256:$hash &&
+  curl -fo trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json &&
+  ./attested verify vintage-0.1.0-linux-x86_64.tar.gz --bundle record.json \
+    --repo BackendCat/vintage --tag v0.1.0 --workflow release.yml --root trusted_root.json
+```
+
+For the keys you trust this connection. If you have gh and a login, [take them from gh](docs/root.md#what-you-trust-by-it), which checks who signed them. It
+gets the record too:
 
 ```sh
-hash=$(sha256sum vintage-0.1.0-linux-x86_64.tar.gz | cut -d ' ' -f 1)
-curl -fo record.json https://api.github.com/repos/BackendCat/vintage/attestations/sha256:$hash
-curl -fo trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json
+gh attestation download vintage-0.1.0-linux-x86_64.tar.gz --repo BackendCat/vintage
+gh attestation trusted-root > trusted_root.jsonl
 ```
+
+Then say `--bundle sha256:*.jsonl --root trusted_root.jsonl`. After that you can check on a computer without a network.
+
+A program can't vouch for itself, so check your first copy with gh, in the folder where you began, and later ones with the copy that you have:
+
+```sh
+gh attestation verify attested-0.1.0-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.1.0
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
+[examples/gate](examples/gate/src/main.rt) is the check of an updater.
 
 ## Which mistake each option catches
 
@@ -71,18 +106,6 @@ The status is 0 for yes, 1 for refused, 2 if a file can't be read or the verdict
 --help` has all options.
 
 For several files, [check every signed name and digest with gh](docs/release-set.md). This catches a file named for another processor.
-
-## Install
-
-Take `attested-0.1.0-linux-x86_64.tar.gz` from the [releases](https://github.com/BackendCat/attested/releases). A program can't vouch for
-itself, so check the first copy with gh, and later ones with the copy that you have:
-
-```sh
-gh attestation verify attested-0.1.0-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.1.0
-```
-
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
-[examples/gate](examples/gate/src/main.rt) is the check of an updater.
 
 ## Whom you trust
 
