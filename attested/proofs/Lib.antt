@@ -7,8 +7,8 @@ from std.Option use some_inj, none-ne-some
 from std.Path use sym, subst, ◌∙◌, ◌≡◌, refl
 from Rattle.attested.types use Evidence
 from Rattle.attested.specs use IsAttested
-from Rattle.attested.crate.needs use verify_attestation-returns-in_err-digests-clause-complete-goal,
-  verify_attestation-returns-in_err-subject-clause-complete-goal, verify_attestation-returns-clause-sound-goal
+from Rattle.attested.crate.needs use check-returns-in_err-digests-clause-complete-goal,
+  check-returns-else-locate-clause-complete-goal, check-returns-clause-sound-goal
 
 from Rattle.attested.crate.needs use verify_blob-returns-clause-sound-goal
 from Rattle.attested.types use BlobEvidence
@@ -16,30 +16,30 @@ from Rattle.attested.specs use IsSigned
 
 pub ruleset default_tactic = (auto, with_elements, with_lists)
 
-pub verify_attestation-returns-in_err-digests-clause-complete {𝓁} :
-  verify_attestation-returns-in_err-digests-clause-complete-goal {𝓁}
-verify_attestation-returns-in_err-digests-clause-complete known e same holds =
+pub check-returns-in_err-digests-clause-complete {𝓁} :
+  check-returns-in_err-digests-clause-complete-goal {𝓁}
+check-returns-in_err-digests-clause-complete known e same holds =
   let read = rw (known.deref.ensures.value, known.deref-2.ensures.value) at known.read-digests.ensures.value in
   let yes = (read e.digests).1 (rw same at holds.1) in
   absurd (none-ne-some e.digests (sym known.in_err-digests.is ∙ yes))
 
-pub verify_attestation-returns-in_err-subject-clause-complete {𝓁} :
-  verify_attestation-returns-in_err-subject-clause-complete-goal {𝓁}
-verify_attestation-returns-in_err-subject-clause-complete known e same holds =
+pub check-returns-else-locate-clause-complete {𝓁} :
+  check-returns-else-locate-clause-complete-goal {𝓁}
+check-returns-else-locate-clause-complete known e same holds =
   let read = rw (known.deref.ensures.value, known.deref-2.ensures.value) at known.read-digests.ensures.value in
   let yes = (read e.digests).1 (rw same at holds.1) in
   let eq = some_inj.0 (sym known.in_ok-digests.is ∙ yes) in
   let missing = rw (known.deref-3.ensures.value, eq) at known.locate-subject.ensures.missing in
-  absurd (missing known.in_err-subject.is e.subject holds.2)
+  absurd (missing known.in-None.is e.subject holds.2)
 
-pub verify_attestation-returns-clause-sound {𝓁} : verify_attestation-returns-clause-sound-goal {𝓁}
-verify_attestation-returns-clause-sound known e h =
+pub check-returns-clause-sound {𝓁} : check-returns-clause-sound-goal {𝓁}
+check-returns-clause-sound known e h =
   let read = rw (known.deref.ensures.value, known.deref-2.ensures.value) at known.read-digests.ensures.value in
   let found = rw known.deref-3.ensures.value at known.locate-subject.ensures.found in
   subst (λ (v : Evidence). (v.bundle ≡ known.args.b) × IsAttested known.args.trust.now known.args.ask.now known.args.digest.now v)
     (some_inj.0 h)
     (refl, ((known.attestation-issuer_key.ensures.value _).0 known.in_ok-issuer_key.is,
-     (read _).0 known.in_ok-digests.is, found _ known.in_ok-subject.is))
+     (read _).0 known.in_ok-digests.is, found _ known.in-Some.is))
 
 pub verify_blob-returns-clause-sound {𝓁} : verify_blob-returns-clause-sound-goal {𝓁}
 verify_blob-returns-clause-sound known e h =

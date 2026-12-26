@@ -69,43 +69,68 @@ pub struct Evidence {
     pub subject: usize,
 }
 
-fn certified(b: &[u8], trust: &Trust, time: u64) -> Option<Vec<u8>>
+#[derive(Drop)]
+pub enum Refusal {
+    Chain,
+    CertificateLog,
+    Identity,
+    Signature,
+    Entry,
+    LogKey,
+    Time,
+    Tree,
+    Statement,
+    Digest(Vec<Vec<u8>>),
+}
+
+fn certified(b: &[u8], trust: &Trust, time: u64, why: &mut Refusal) -> Option<Vec<u8>>
     ensures { (k : _) → (result ≡ Some k) ↔ specs.Certified b.now trust.now time k }
 {
     let a = &trust.authority;
     let ct = &trust.ct;
+    *why = Refusal::Chain;
     let issuer = issuance::issued(b, &a.chain, a.start, a.end, time)?;
+    *why = Refusal::CertificateLog;
     if !promise::promised(b, &issuer, &ct.key, ct.start, ct.end) {
         return None;
     }
     Some(issuer)
 }
 
-fn logged(body: &[u8], i: &Inclusion, trust: &Trust) -> bool
+fn logged(body: &[u8], i: &Inclusion, trust: &Trust, why: &mut Refusal) -> bool
     ensures { (result ≡ true) ↔ specs.Logged body.now i.now trust.now }
 {
     let log = &trust.log;
-    if body != i.body.as_slice() || i.log_id != sha256::sha256(&log.key) {
+    *why = Refusal::Entry;
+    if body != i.body.as_slice() {
         return false;
     }
+    *why = Refusal::LogKey;
+    if i.log_id != sha256::sha256(&log.key) {
+        return false;
+    }
+    *why = Refusal::Time;
     if !rekor::timestamp(body, i.time, i.place, &log.key, log.start, log.end, &i.promise) {
         return false;
     }
+    *why = Refusal::Tree;
     rekor::tree(body, i.index, i.size, &i.path, &i.tree, &log.key, &trust.origin, &i.note)
 }
 
-fn attestation(b: &Bundle, trust: &Trust, ask: &Asked) -> Option<Vec<u8>>
+fn attestation(b: &Bundle, trust: &Trust, ask: &Asked, why: &mut Refusal) -> Option<Vec<u8>>
     ensures { (k : _) → (result ≡ Some k) ↔ specs.Attestation b.now trust.now ask.now k }
 {
-    let issuer = certified(&b.certificate, trust, b.inclusion.time)?;
+    let issuer = certified(&b.certificate, trust, b.inclusion.time, why)?;
+    *why = Refusal::Identity;
     if !identity::workflow(&b.certificate, &ask.repository, &ask.workflow, &ask.branch) {
         return None;
     }
+    *why = Refusal::Signature;
     if !envelope::statement(&b.certificate, &b.payload, &b.signature) {
         return None;
     }
     let body = entry::dsse(&b.envelope_hash, &b.payload, &b.signature, &b.certificate);
-    if !logged(&body, &b.inclusion, trust) {
+    if !logged(&body, &b.inclusion, trust, why) {
         return None;
     }
     Some(issuer)
@@ -122,9 +147,26 @@ pub fn verify_attestation(digest: &[u8; 32], b: Bundle, trust: &Trust, ask: &Ask
         → (r : _) × (result ≡ Some r)
     }
 {
-    let issuer_key = attestation(&b, trust, ask)?;
+    check(digest, b, trust, ask, &mut Refusal::Chain)
+}
+
+/// The last check reached only has meaning on refusal.
+pub fn check(digest: &[u8; 32], b: Bundle, trust: &Trust, ask: &Asked, why: &mut Refusal) -> Option<Evidence>
+    ensures sound {
+        (e : _) → result ≡ Some e → (e.bundle ≡ b) × specs.IsAttested trust.now ask.now digest.now e
+    }
+    ensures complete {
+        (e : types.Evidence) → e.bundle ≡ b → specs.IsAttested trust.now ask.now digest.now e
+        → (r : _) × (result ≡ Some r)
+    }
+{
+    let issuer_key = attestation(&b, trust, ask, why)?;
+    *why = Refusal::Statement;
     let digests = statement::read(&b.payload, &ask.predicate)?;
-    let subject = statement::locate(&digests, digest)?;
+    let Some(subject) = statement::locate(&digests, digest) else {
+        *why = Refusal::Digest(digests);
+        return None;
+    };
     Some(Evidence { bundle: b, issuer_key, digests, subject })
 }
 
@@ -151,7 +193,8 @@ pub struct BlobEvidence {
 fn signed(b: &Blob, trust: &Trust, who: &Signer) -> Option<Vec<u8>>
     ensures { (k : _) → (result ≡ Some k) ↔ specs.Signed b.now trust.now who.now k }
 {
-    let issuer_key = certified(&b.certificate, trust, b.inclusion.time)?;
+    let mut why = Refusal::Chain;
+    let issuer_key = certified(&b.certificate, trust, b.inclusion.time, &mut why)?;
     if !identity::signer(&b.certificate, &who.issuer, &who.identity) {
         return None;
     }
@@ -159,7 +202,7 @@ fn signed(b: &Blob, trust: &Trust, who: &Signer) -> Option<Vec<u8>>
         return None;
     }
     let body = entry::hashedrekord(&b.digest, &b.signature, &b.certificate);
-    if !logged(&body, &b.inclusion, trust) {
+    if !logged(&body, &b.inclusion, trust, &mut why) {
         return None;
     }
     Some(issuer_key)

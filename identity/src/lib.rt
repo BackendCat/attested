@@ -5,7 +5,7 @@
 
 use x509::der::{is, tagged};
 
-fn claim(b: &[u8], n: u8) -> Option<(usize, usize)>
+pub fn claim(b: &[u8], n: u8) -> Option<(usize, usize)>
     ensures { result ≡ specs.claim b.now n }
     ensures { (i j : ℕ) → result ≡ Some (i, j) → (i < j) × (j ≤ length b.now) }
 {
