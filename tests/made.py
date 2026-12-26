@@ -1,7 +1,7 @@
 """Mistakes and forgeries that no real release shows, with made-up keys.
 
-    tests/made.sh             builds the program with the pins of the made-up log
-    python3 tests/made.py BINARY [--gh]
+    tests/made.sh             builds it, with the pins of the made-up log
+    python3 tests/made.py PROGRAM [--gh]
 
 Makes an authority, two logs and a GitHub certificate for each case, asks the
 program, and compares the status and the words. With --gh it asks gh as well

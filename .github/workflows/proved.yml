@@ -1,0 +1,84 @@
+name: proved build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proved:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: A tag names the version of MODULE.bazel and of the program
+        run: |
+          version=$(sed -n 's/^    version = "\(.*\)",$/\1/p' MODULE.bazel)
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
+          grep -qF "const HELP: &str = \" $version" cli/src/main.rt
+          grep -qF "return Some(\" $version\");" cli/src/main.rt
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: BackendCat/rattle-prebuilt@9bde8fad45121c3e5e35e1cc96818e9d8195668a # v1
+        with:
+          url: https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst
+          sha256: b731d6d0c3fdf9127c165cf757b36b632e22212b0be28afb4628922cb0bb698f
+
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
+
+      - name: Proved build of the program, its parts and the example, and the tests of the parts
+        run: |
+          bazel build --jobs=4 --local_resources=memory=12288 //...
+          bazel test --jobs=4 --local_resources=memory=12288 //...
+
+      - name: Archive of the program from the proved build
+        run: tools/release.sh "$VERSION" bazel-bin/cli/attested_cli
+
+      # Before a program by others runs here, since that could change the archive. A test that fails later still ends this job,
+      # and then nothing is signed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: .scratch/release/
+          if-no-files-found: error
+          include-hidden-files: true
+
+      - name: Planted faults are refused by the proofs
+        env:
+          BUILD: bazel build --noshow_progress --jobs=4 --local_resources=memory=12288
+        run: python3 tests/refused/faults.py
+
+      # The program is taken out of the archive again, so that what is tested is what people download.
+      - name: The program in the archive, with real records and beside gh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd .scratch/release && sha256sum -c ./*.sha256)
+          tar -xf .scratch/release/*.tar.gz -C "$RUNNER_TEMP"
+          tests/run.sh "$RUNNER_TEMP/attested-$VERSION-linux-x86_64/attested"
+
+      - name: Mistakes and forgeries with made-up keys
+        env:
+          BUILD: bazel build --noshow_progress --jobs=4 --local_resources=memory=12288
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update && sudo apt-get install --yes python3-cryptography
+          tests/made.sh
+          /usr/bin/python3 tests/made.py bazel-bin/tests/made/cli/attested_cli --gh
+
+      - name: Disk and memory
+        if: always()
+        run: df -h / && free -h

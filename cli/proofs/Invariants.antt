@@ -1,4 +1,4 @@
--- Adapted from BackendCat/unsatcert cli (MIT, see NOTICE).
+-- Adapted from BackendCat/unsatcert cli (MIT).
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 

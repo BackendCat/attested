@@ -1,70 +1,114 @@
 # attested
 
-Draft offline verifier for GitHub Actions build provenance on x86-64
-Linux. Check a download before installing it. The workflow can sign
-arbitrary bytes. A valid signature alone says nothing about their safety.
+Was this download built by the project's own release workflow? `attested` answers offline, from the record that GitHub
+Actions signed. That a yes is about your file and your question is proved.
 
-## Verify a file
+[![proved build](https://github.com/BackendCat/attested/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/attested/actions/workflows/proved.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Fetch the bundle and public root](docs/trust.md) on a connected machine.
-Keep the root separate from the download. No root is built in. Without
-`--root`, the program reads `/etc/attested/trusted_root.json`.
+One static program for x86-64 Linux, about 460 KB. Fetching the records needs [gh](https://cli.github.com) on some computer with a
+network. Checking needs neither.
 
-```sh
-attested verify FILE --bundle BUNDLE --repo OWNER/NAME \
-  [--workflow PATH] [--ref REF] [--commit SHA] [--repo-id NUMBER] [--root trusted_root.json]
-```
+## Example
 
-For example, in a private directory with only the turnabout download
-and its bundle, check the release tag, workflow and commit together.
+On a computer with a network, fetch a release, its record and Sigstore's public keys:
 
 ```sh
-attested verify turnabout --bundle sha256:*.jsonl --repo BackendCat/turnabout \
-  --workflow .github/workflows/release.yml --ref refs/tags/v0.2.1 \
-  --commit 0b47561d7def77b03f946543caca8f191e0d8950 --repo-id 1510269663 \
-  --root /etc/attested/trusted_root.json
+gh release download v0.1.0 --repo BackendCat/vintage --pattern '*.tar.gz'
+gh attestation download vintage-0.1.0-linux-x86_64.tar.gz --repo BackendCat/vintage
+gh attestation trusted-root > trusted_root.jsonl
 ```
 
-Get expected values independently of the bundle. Matching is exact,
-including case. Use a full source ref and a 40-digit lower-case hex
-commit. A repository number helps detect reuse of a name. Omitting
-`--workflow` accepts any signing workflow in this repository. Omitting
-`--ref` allows side branches and tags. A `refs/pull/` ref always needs
-an explicit match. Check the trigger and runner too. A pull request
-target job can run on the base branch.
+Then anywhere, before you unpack it:
 
-| Exit | Meaning |
+```sh
+attested verify vintage-0.1.0-linux-x86_64.tar.gz --bundle sha256:*.jsonl \
+  --repo BackendCat/vintage --tag v0.1.0 --workflow release.yml --root trusted_root.jsonl
+```
+
+```
+GitHub Actions signed a statement for this file.
+  SHA-256    8a3ce6ac7db700ba34361a07b493841477e49371281cc01d15984087c9e8c13b
+  asked      --repo BackendCat/vintage
+  asked      --ref refs/tags/v0.1.0
+  asked      --workflow .github/workflows/release.yml
+  not asked  --commit 6981c4b49c7a5318d8159a77886c6efc6eb4ebd3
+  not asked  --repo-id 1511986950
+  told       trigger: push
+  told       runner: github-hosted
+  told       started by: https://github.com/BackendCat/vintage/.github/workflows/release.yml@refs/tags/v0.1.0
+  told       name of the file: vintage-0.1.0-linux-x86_64.tar.gz
+  told       signed at: 2026-12-26T02:36:56Z
+This tells which workflow signed the file, not whether the file is harmless.
+```
+
+`asked` was compared with your question. `not asked` and `told` only show what the certificate says. Keep the call in a script,
+and change only the tag for the next release.
+
+## Which mistake each option catches
+
+| Say | and this is refused |
 | --- | --- |
-| 0 | A matching statement covers the SHA-256 of the file read to EOF. All verdict bytes were written to stdout. |
-| 1 | Refused. See stderr for the failed check. |
-| 2 | Open, read, size or output error. Discard any partial output. |
-| 3 | Wrong use. See the synopsis on stderr. |
+| `--repo OWNER/NAME` | a fork, or another project with a similar name |
+| `--tag v1.2.3` | an older release with a known hole, which is genuine too |
+| `--workflow release.yml` | a file that another workflow of the project signed, such as a nightly build |
+| `--repo-id 1511986950` | a new owner of an old name. GitHub's number stays, and a first verdict shows it |
+| `--commit SHA` | a tag that was moved |
 
-Use the exit status in scripts. Keep the checked bytes protected through
-installation. The verdict includes the digest, signer, source, subject
-name and signed log time in Unix seconds. The subject name can differ
-from the local filename. An omitted optional certificate field prints
-`<absent>`. Long or non-printable values are withheld.
+`--repo` and one of `--tag` and `--ref` are required. About a third of the projects that were looked at build releases from a branch.
+Then the tag isn't in the certificate: ask for `--ref refs/heads/main`, and the verdict notes that an older release would pass too.
+`--ref any` takes each tag and branch, but no pull request.
 
-See [verification](docs/verification.md) for supported formats, bounds,
-proof scope and comparisons with gh and sigstore-conformance.
+The status is 0 for yes, 1 for refused, 2 if a file can't be read or the verdict can't be written, and 3 for a wrong call. `attested
+--help` has all options.
 
-## Build and library
+## Install
 
-In a Rattle workspace with passhash, ratchet, matrix_client and
-[treelog](https://github.com/BackendCat/treelog) available, build
-`@attested//cli:attested_cli`. Install the resulting binary as `attested`.
-For the separate Wycheproof target generate the cases first. See
-[third_party](third_party/README.md) for pins and notices.
+Take `attested-0.1.0-linux-x86_64.tar.gz` from the [releases](https://github.com/BackendCat/attested/releases). A program can't vouch for
+itself, so check the first copy with gh, and later ones with the copy that you have:
 
-- [review::verify](review/src/lib.rt) applies the CLI policy to byte slices.
-- [sigstore](sigstore/src/lib.rt) accepts a digest, raw bundle and exact
-  question. Supply the trusted checkpoint origin and root record indices
-  yourself. `blob_from` supports messageSignature and hashedrekord.
-- [attested](attested/src/lib.rt) accepts decoded evidence. Merkle
-  siblings run from root to leaf. `Evidence.subject` counts SHA-256
-  subjects only. Use `subject_name` for the name paired with that digest.
+```sh
+gh attestation verify attested-0.1.0-linux-x86_64.tar.gz --repo BackendCat/attested --source-ref refs/tags/v0.1.0
+```
 
-The [release tests](sigstore/src/tests.rt) give complete examples.
-Library callers choose their own policy. In particular a missing
-`Asked.branch` accepts any ref in the decoded verifier.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build it with all proofs, and [docs/library.md](docs/library.md) how to call it from Rattle.
+[examples/gate](examples/gate/src/main.rt) is the check of an updater, in 40 lines.
+
+## Whom you trust
+
+- GitHub, that it names the workflow truthfully to Sigstore.
+- Sigstore's authority and logs. `trusted_root.jsonl` holds their public keys. gh fetches them and checks them against a list of key
+  holders that is built into gh.
+- The project, and everybody who can push a tag there.
+
+A root file works for years, and that is its risk: it doesn't learn that Sigstore withdrew a key. Make a new one with each batch of
+downloads. The program warns if the file was last written 90 days or more before the signature. It has no clock, so it can't tell an old file
+from today's date. [docs/root.md](docs/root.md) has the details, and a call for cron that can't destroy a good file.
+
+## Guarantees
+
+- Status 0 means that the whole verdict was written, for the bytes read from the files you named, and that each `asked` line fits.
+- The certificate, both logs, the signature and the statement are checked together, for one certificate and one digest.
+- The rules are written in [AnTT](review/specs/Lib.antt), and Rattle's prover checks the program against them.
+
+Not proved: that a good file is always taken, and that the reasons for a refusal are right. Tests hold those: 76 releases of 35 projects,
+79 made-up mistakes and forgeries, and records with one changed bit, each compared with gh. gh refused nothing that was taken here.
+[docs/guarantees.md](docs/guarantees.md) says where each promise is held.
+
+## Limits
+
+- Only build provenance (SLSA v1) of GitHub Actions, for public repositories. GitHub's record of a release names no workflow and is refused.
+- Not yet: Rekor v2, RFC 3161 timestamps, workflows of another repository. Each is refused by its name.
+- If Sigstore opens a new tree of its log, new releases need a new version of this program.
+
+## Others
+
+- [gh attestation verify](https://cli.github.com/manual/gh_attestation_verify) asks the same question. It checks all of the kinds above,
+  container images too, and refreshes the keys itself. If gh is on the computer, use it, and add `--source-ref` and `--signer-workflow`.
+- [cosign](https://github.com/sigstore/cosign) checks signatures of any signer, on files and images.
+- [sigstore-python](https://github.com/sigstore/sigstore-python) and [sigstore-go](https://github.com/sigstore/sigstore-go) are libraries for
+  all of Sigstore.
+
+## License
+
+MIT, see [LICENSE](LICENSE). It contains code of exograph, hognose and coilson, Apache-2.0: [third_party](third_party/README.md).

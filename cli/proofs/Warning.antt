@@ -1,4 +1,4 @@
--- Adapted from BackendCat/unsatcert cli (MIT, see NOTICE).
+-- Adapted from BackendCat/unsatcert cli (MIT).
 -- A write to standard output or standard error is a call of the program's own, in session 0, and leaves the files as they are.
 from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.std.specs.Lemmas.Files use no_files, stage_after

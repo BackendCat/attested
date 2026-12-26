@@ -1,4 +1,4 @@
--- Adapted from BackendCat/unsatcert cli (MIT, see NOTICE).
+-- Adapted from BackendCat/unsatcert cli (MIT).
 from Prim.Native.Nat use suc, ℕ
 pub from Rattle.std.specs.System.Files use Kept
 pub from Rattle.std.specs.System.Fs.Clauses use IsPath

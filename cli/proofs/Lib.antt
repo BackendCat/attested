@@ -1,4 +1,4 @@
--- Adapted from BackendCat/unsatcert cli (MIT, see NOTICE).
+-- Adapted from BackendCat/unsatcert cli (MIT).
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
