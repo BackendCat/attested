@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  patches:
+  checked:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -28,14 +28,6 @@ jobs:
           BUILD: bazel build --noshow_progress --jobs=4 --local_resources=memory=12288
         run: python3 tests/refused/faults.py
 
-      # The program is taken out of the archive again, so that what is tested is what people download.
       - name: Disk and memory
         if: always()
         run: df -h / && free -h
-
-  checked:
-    needs: patches
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - run: echo 'Every part passed.'
