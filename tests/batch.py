@@ -20,13 +20,14 @@ with tempfile.TemporaryDirectory() as folder:
     curl = d / "curl"
     curl.write_text("""#!/bin/bash
 set -eu
-echo called >> calls
+echo "$operation" >> calls
 [[ $1 == -qfsS && $4 == https://api.github.com/repos/made/tool/attestations/sha256:* ]] || exit 9
 cat "${4##*:}"
 """)
     curl.chmod(0o700)
     def run(code, *args):
-        r = subprocess.run([helper, *args], cwd=d, env={"PATH": f"{d}:/usr/bin:/bin", "HOME": folder},
+        r = subprocess.run([helper, *args], cwd=d, env={"PATH": f"{d}:/usr/bin:/bin", "HOME": folder,
+                           "operation": "invalid" if code == 3 else args[0]},
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
         assert r.returncode == code, (args, r.returncode, r.stderr)
         if args[0] == "verify" and code in (0, 1):
@@ -81,5 +82,5 @@ cat "${4##*:}"
     run(1, *policy, b, a)
     stopped = run(1, *policy, a, b, "--wheel")
     assert stopped.startswith(first + labels[1]) and b"Checking --wheel" not in stopped, stopped
-    assert (d/"calls").read_text().splitlines() == ["called"]*6
-    print("batch checks passed, 6 mock API calls, none during verification")
+    assert set((d/"calls").read_text().splitlines()) == {"fetch"}
+    print("batch checks passed, no API calls during verification")

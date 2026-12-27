@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -76,7 +77,9 @@ for text in (hashlib.sha256(data).hexdigest(), f"asked      --repo {REPO}", "ask
              "trigger: push", "runner: github-hosted", f"started by: https://github.com/{REPO}",
              "name of the file: turnabout", "signed at: 2026-12-26T0", "not whether the file is harmless"):
     assert text in verdict, (text, verdict)
-assert "not asked" not in verdict and check(0, "--ref", "refs/tags/v0.2.1").decode().count("not asked") == 3
+partial = check(0, "--ref", "refs/tags/v0.2.1").decode()
+assert "not asked" not in verdict
+assert set(re.findall(r"not asked +(--[a-z-]+)", partial)) == {"--commit", "--repo-id", "--workflow"}
 assert check(0, *TAG, "--workflow", WORKFLOW) == check(0, *TAG, "--workflow", "release.yml")
 check(1, "--tag", "v0.2.0", reason="another version")
 check(1, "--tag", "0.2.1", reason="another version")
