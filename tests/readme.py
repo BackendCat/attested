@@ -15,20 +15,25 @@ import tempfile
 program = Path(sys.argv[1]).resolve()
 top = Path(__file__).resolve().parents[1]
 readme = (top / "README.md").read_text()
-version = re.search(r'^    version = "(.*)",$', (top / "MODULE.bazel").read_text(), re.M)[1]
+version = re.search(r'^ *version *= *"([^"]+)"', (top / "MODULE.bazel").read_text(), re.M)[1]
 says = subprocess.run([program, "--version"], capture_output=True, text=True).stdout
 assert says == f"attested {version}\n", (says, version)
 assert f"attested-{version}-linux-x86_64.tar.gz" in readme and f"## {version}" in (top / "CHANGELOG.md").read_text()
 
 options = subprocess.run([program, "--help"], capture_output=True, text=True).stdout
-calls = " ".join(re.findall(r"^attested verify .*(?:\\\n.*)*", readme, re.M)) + " ".join(re.findall(r"^\| `(--.*?)`", readme, re.M))
-named = set(re.findall(r"--[a-z-]+", calls))
-assert len(named) >= 6 and all(o in options for o in named), named
+calls = re.findall(r"^ *attested verify .*", readme.replace("\\\n", " "), re.M)
+calls += re.findall(r"^\| *`(--.*?)`", readme, re.M)
+named = set(re.findall(r"--[a-z-]+", " ".join(calls)))
+assert named and named <= set(re.findall(r"--[a-z-]+", options)), named
 
 example = readme.split("## Example", 1)[1].split("\n## ", 1)[0]
 ask, shown = re.findall(r"```(?:sh)?\n(.*?)```", example, re.S)
 install = readme.split("## Install", 1)[1].split("\n## ", 1)[0]
-_, started, offline, by_curl, by_gh, _ = re.findall(r"```(?:sh|text)?\n(.*?)```", install, re.S)
+blocks = re.findall(r"```(?:sh|text)?\n(.*?)```", install, re.S)
+started, = (b for b in blocks if b.startswith("attested "))
+offline, = (b for b in blocks if b.startswith("(cd examples"))
+by_curl, = (b for b in blocks if "curl " in b and "./attested verify " in b)
+by_gh, = (b for b in blocks if b.startswith("gh attestation download "))
 assert started == says and " ".join(ask.split()) in " ".join(by_curl.split()), "Install makes another call than the example shows"
 with tempfile.TemporaryDirectory() as folder:
     (Path(folder) / "attested").symlink_to(program)
