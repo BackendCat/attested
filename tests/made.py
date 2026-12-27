@@ -252,11 +252,6 @@ def edit(change):
     return text
 
 
-def after(change):
-    """A change of the finished bundle: whole, material, log entry, envelope."""
-    return change
-
-
 def swapped(part):
     """One part from another genuine bundle of the same project."""
     def change(whole, material, entry, envelope):
@@ -366,16 +361,17 @@ case("a digest only in a note", 1, [], statement=edit(lambda s: s.update(
 case("text behind the statement", 1, [], statement=lambda s: compact(s) + b"{}")
 case("another kind of statement", 1, ["https://spdx.dev/Document"],
      statement=edit(lambda s: s.update(predicateType="https://spdx.dev/Document")))
+# The after callback gets the finished bundle, material, log entry and envelope.
 for part in ("certificate", "entry", "envelope", "inclusionPromise", "inclusionProof"):
     case(f"{part} of another bundle", 1, [], after=swapped(part))
-case("two signatures", 1, [], after=after(lambda w, m, e, d: d["signatures"].append(d["signatures"][0])))
-case("two log entries", 1, [], after=after(lambda w, m, e, d: m["tlogEntries"].append(e)))
-case("no log entry", 1, [], after=after(lambda w, m, e, d: m.update(tlogEntries=[])))
-case("no signed time", 1, [], after=after(lambda w, m, e, d: e.pop("inclusionPromise")))
-case("no proof of the log", 1, [], after=after(lambda w, m, e, d: e.pop("inclusionProof")))
-case("another place in the tree", 1, [], after=after(lambda w, m, e, d: e["inclusionProof"].update(logIndex="1")))
-case("another number of the entry", 1, [], after=after(lambda w, m, e, d: e.update(logIndex="1001")))
-case("a field nobody knows", 1, [], after=after(lambda w, m, e, d: w.update(somethingNew={"must": True})))
+case("two signatures", 1, [], after=lambda w, m, e, d: d["signatures"].append(d["signatures"][0]))
+case("two log entries", 1, [], after=lambda w, m, e, d: m["tlogEntries"].append(e))
+case("no log entry", 1, [], after=lambda w, m, e, d: m.update(tlogEntries=[]))
+case("no signed time", 1, [], after=lambda w, m, e, d: e.pop("inclusionPromise"))
+case("no proof of the log", 1, [], after=lambda w, m, e, d: e.pop("inclusionProof"))
+case("another place in the tree", 1, [], after=lambda w, m, e, d: e["inclusionProof"].update(logIndex="1"))
+case("another number of the entry", 1, [], after=lambda w, m, e, d: e.update(logIndex="1001"))
+case("a field nobody knows", 1, [], after=lambda w, m, e, d: w.update(somethingNew={"must": True}))
 
 
 def check_dates(binary, tmp):

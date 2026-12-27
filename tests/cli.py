@@ -38,7 +38,7 @@ def check(status, *asked, reason="", path=file, repo=REPO, proof=bundle, keys=ro
     says = p.stderr.decode()
     assert p.returncode == status and reason in says, (asked, status, reason, p)
     begin = {0: "attested: " if warns else "", 1: "attested: REFUSED: ", 2: "attested: no verdict: ", 3: "attested: "}[status]
-    assert says.startswith(begin) and (says or not begin) and (begin or not says), p
+    assert (says.startswith(begin) if begin else not says), p
     assert bool(p.stdout) == (status == 0) or sink != subprocess.PIPE, p
     return p.stdout
 

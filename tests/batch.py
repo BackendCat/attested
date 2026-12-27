@@ -79,7 +79,7 @@ cat "${4##*:}"
     (d/b).write_bytes(b"changed")
     run(1, *policy, a, b)
     run(1, *policy, b, a)
-    assert run(1, *policy, a, b, "--wheel").startswith(first + labels[1])
-    assert b"Checking --wheel" not in run(1, *policy, a, b, "--wheel")
+    stopped = run(1, *policy, a, b, "--wheel")
+    assert stopped.startswith(first + labels[1]) and b"Checking --wheel" not in stopped, stopped
     assert (d/"calls").read_text().splitlines() == ["called"]*6
     print("batch checks passed, 6 mock API calls, none during verification")
